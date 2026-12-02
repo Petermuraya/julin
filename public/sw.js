@@ -74,7 +74,7 @@ self.addEventListener('fetch', (event) => {
         caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
         return res;
       } catch (err) {
-        // network failed — try to return the cached request, then index.html, then a generic offline page
+        // Network failed. Try the cached request, then index.html, then a generic offline page.
         const cachedReq = await caches.match(request);
         if (cachedReq) return cachedReq;
         const index = await caches.match(`${BASE_PATH}index.html`);

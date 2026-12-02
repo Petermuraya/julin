@@ -31,7 +31,7 @@ const Properties = () => {
 
       // Resolve first image public URLs where needed
       const resolved: ExtendedProperty[] = rows.map((p) => {
-        const images = p.images || [];
+        const images = p.images?.length ? p.images : p.image_url ? [p.image_url] : [];
         const firstImage = images[0] || undefined;
         return { ...p, _firstImage: firstImage };
       });
@@ -80,10 +80,10 @@ const Properties = () => {
             Featured Listings
           </span>
           <h2 className="font-display text-3xl md:text-4xl font-bold text-foreground mb-4">
-            Discover Our Properties
+            Discover Our Listings
           </h2>
           <p className="text-muted-foreground max-w-2xl mx-auto">
-            Explore available properties. Open a listing to view details and send an enquiry.
+            Browse current property listings. Open a listing to view details and send an enquiry.
           </p>
         </div>
 
@@ -94,21 +94,19 @@ const Properties = () => {
         ) : error ? (
           <p className="text-center text-red-500">{error}</p>
         ) : properties.length === 0 ? (
-          <p className="text-center text-muted-foreground">No properties available right now.</p>
+          <p className="text-center text-muted-foreground">No listings available right now.</p>
         ) : (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               {properties.map((property, index) => (
-                <div key={property.id} className="animate-slide-up" style={{ animationDelay: `${index * 0.05}s` }}>
-                  <PropertyCard property={property} />
-                </div>
+                <PropertyCard key={property.id} property={property} delay={index * 70} />
               ))}
             </div>
 
             <div className="text-center mt-12">
               <Button asChild size="lg">
                 <Link to="/properties" className="inline-flex items-center gap-2">
-                  View All Properties
+                  View All Listings
                   <ArrowRight size={18} />
                 </Link>
               </Button>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { Home, ArrowLeft, Moon, Star } from "lucide-react";
 
 // Use a narrow Sentry type and load it dynamically at runtime to avoid
@@ -41,6 +41,7 @@ const twinkle = {
 const NotFound = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const reducedMotion = useReducedMotion();
   const [countdown, setCountdown] = useState(REDIRECT_SECONDS);
 
   const intervalRef = useRef<number | null>(null);
@@ -68,7 +69,7 @@ const NotFound = () => {
     //       },
     //     });
     //   } catch {
-    //     // Fail silently — UX must never depend on telemetry
+    //     // Fail silently. UX must never depend on telemetry.
     //   }
     // })();
 
@@ -111,14 +112,14 @@ const NotFound = () => {
   return (
     <motion.main
       variants={fadeContainer}
-      initial="hidden"
+      initial={reducedMotion ? false : "hidden"}
       animate="visible"
       exit="exit"
       className="relative flex min-h-screen items-center justify-center overflow-hidden
                  bg-gradient-to-b from-sky-300 via-sky-150 to-white px-4"
     >
       {/* Stars */}
-      <motion.div variants={twinkle} initial="initial" animate="animate">
+      <motion.div variants={twinkle} initial={reducedMotion ? false : "initial"} animate={reducedMotion ? { opacity: 0.5 } : "animate"}>
         <Star className="absolute top-16 left-10 text-sky-400" size={22} />
         <Star className="absolute top-44 right-20 text-sky-300" size={18} />
         <Star className="absolute bottom-36 left-28 text-sky-300" size={20} />
@@ -128,8 +129,8 @@ const NotFound = () => {
         {/* Moon */}
         <motion.div
           variants={float}
-          initial="initial"
-          animate="animate"
+          initial={reducedMotion ? false : "initial"}
+          animate={reducedMotion ? { y: 0 } : "animate"}
           className="mx-auto mb-8 flex h-24 w-24 items-center justify-center
                      rounded-full bg-sky-300/40 shadow-xl backdrop-blur"
         >
@@ -158,7 +159,7 @@ const NotFound = () => {
             className="h-full bg-sky-500"
             initial={{ width: "100%" }}
             animate={{ width: `${progress}%` }}
-            transition={{ ease: "linear" }}
+            transition={{ ease: "linear", duration: reducedMotion ? 0 : undefined }}
           />
         </div>
 

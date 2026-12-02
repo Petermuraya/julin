@@ -25,6 +25,11 @@ This is a working editorial queue. All items begin as **planned**; none should b
 | Capital Gains Tax When Selling Property in Kenya | capital gains tax property Kenya | Informational | selling property tax; property disposal | Sellers | Property Selling | All property | High | Planned | Check current KRA law and guidance immediately before publishing |
 | How to Find Serious Buyers for Your Property | find buyers for property Kenya | Informational / commercial | sell property; property marketing | Sellers | Property Selling | All property | High | Planned | Before publication |
 
+| Renting a Home in Nairobi: Questions to Ask Before Viewing | houses for rent in Nairobi | Informational / transactional | rent period; deposit; utilities; lease terms | Tenants | Property Rentals | Residential | High | Planned | Confirm rental inventory and legal review |
+| What Does Property Management Include in Kenya? | property management services Kenya | Commercial / informational | owner reporting; maintenance; tenant communication | Landlords | Property Management | Residential and commercial | Medium | Planned | Operations approval required |
+| Understanding Property Management Fees | property management fees Kenya | Commercial / informational | management charges; service scope; exclusions | Landlords | Property Management | All property | Medium | Planned | Publish approved fee schedule only |
+| Used Cars for Sale in Kenya | used cars for sale Kenya | Transactional | second hand cars; cars for sale Nairobi | Vehicle buyers | Future vehicle marketplace | Vehicles | Gated | Not in product scope | Requires approved vehicle inventory and workflow |
+
 ## Publishing workflow
 
 1. Confirm the search intent and avoid creating a page that competes with an existing service or guide.

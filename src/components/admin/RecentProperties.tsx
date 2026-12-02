@@ -10,7 +10,7 @@ export default function RecentProperties({ properties, loading }: RecentProperti
   return (
     <section className="bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 p-6">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Recent Properties</h2>
+        <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Recent Listings</h2>
       </div>
 
       {loading ? (
@@ -20,7 +20,7 @@ export default function RecentProperties({ properties, loading }: RecentProperti
           ))}
         </div>
       ) : properties.length === 0 ? (
-        <p className="text-sm text-slate-500 dark:text-slate-400 py-6 text-center">No recent properties</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400 py-6 text-center">No recent listings</p>
       ) : (
         <div className="space-y-3">
           <Stagger>

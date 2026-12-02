@@ -269,7 +269,7 @@ const About = () => {
                 <div className="absolute bottom-6 left-0 w-full px-8">
                   <Link to="/properties">
                     <Button className="w-full h-14 bg-white text-foreground rounded-xl hover:bg-white/95 shadow-xl">
-                      Explore Premium Properties
+                      Explore Premium Listings
                     </Button>
                   </Link>
                 </div>

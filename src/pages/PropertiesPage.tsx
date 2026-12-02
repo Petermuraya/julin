@@ -5,13 +5,13 @@ import { Seo } from "@/components/Seo";
 import { backend } from "@/lib/backend";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import TypingText from "@/components/ui/TypingText";
 import { PropertySearchBar } from "@/components/property/PropertySearchBar";
 import { PropertyGrid } from "@/components/property/PropertyGrid";
 import type { Property } from '@/types/property';
 
 const PropertiesPage = () => {
   const [searchParams] = useSearchParams();
+  const hasSearchFilters = ["q", "type", "minPrice", "maxPrice", "purpose", "sort"].some((key) => Boolean(searchParams.get(key)?.trim()));
   const header = useInView<HTMLDivElement>();
   const [query, setQuery] = useState(() => searchParams.get("q") || "");
   const [type, setType] = useState<string | undefined>(() => searchParams.get("type") || undefined);
@@ -150,24 +150,22 @@ const PropertiesPage = () => {
 
   return (
     <>
-      <Seo title="Properties for Sale in Kenya | Numero Ventures Ltd." description="Browse current property listings in Kenya from Numero Ventures Ltd. Explore land, houses, apartments and commercial property." path="/properties" />
-      <div className="min-h-screen bg-slate-50">
+      <Seo title="Property Listings for Sale and Rent in Kenya | Numero Ventures Ltd." description="Browse houses, apartments, land, plots and commercial property listings for sale or rent in Kenya. Explore current listings and enquire about availability." path="/properties" noindex={hasSearchFilters} />
+      <div className="min-h-screen bg-[#f6f8fc]">
         <Navbar />
 
-        <main className="pt-24 pb-20">
-          <div className="container mx-auto px-4">
+        <main className="relative overflow-hidden pb-20 pt-24">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[470px] bg-[radial-gradient(ellipse_at_top_left,_rgba(226,29,54,0.08),_transparent_35%),radial-gradient(ellipse_at_top_right,_rgba(75,116,211,0.12),_transparent_48%),linear-gradient(180deg,_#fff_0%,_#f6f8fc_100%)]" />
+          <div className="container relative mx-auto px-4 sm:px-6 lg:px-10">
             {/* Header */}
             <div
               ref={header.ref as React.RefObject<HTMLDivElement>}
-              className={`mb-8 transition-all duration-700 ${header.inView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'} text-center`}
+              className={`mb-7 flex flex-col gap-5 transition-all duration-700 ${header.inView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'} lg:flex-row lg:items-end lg:justify-between`}
             >
-              <h1 className="text-4xl font-bold text-primary mb-2">Properties</h1>
-              <div className="mx-auto max-w-2xl">
-                <TypingText
-                  text="Discover your perfect property from our curated collection"
-                  speed={28}
-                  className="text-lg text-primary/80"
-                />
+              <div className="max-w-2xl">
+                <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-[#182a50]"><span className="h-1 w-14 rounded-full bg-[#c8102e]" />Premium Listings</div>
+                <h1 className="font-display text-4xl font-bold leading-[1.05] tracking-tight text-[#111b37] sm:text-5xl">Featured Listings</h1>
+                <p className="mt-3 text-base text-[#4b5872] sm:text-lg">Discover handpicked property listings across Kenya, tailored to your needs.</p>
               </div>
             </div>
 
@@ -176,6 +174,8 @@ const PropertiesPage = () => {
               setQuery={setQuery}
               type={type}
               setType={setType}
+              purpose={purpose}
+              setPurpose={setPurpose}
               sortBy={sortBy}
               setSortBy={setSortBy}
               minPrice={minPrice}

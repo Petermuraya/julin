@@ -129,6 +129,11 @@ export const PropertyForm = ({
         />
       </div>
 
+      <Select value={form.listing_purpose} onValueChange={(v) => setForm((f) => ({ ...f, listing_purpose: v as PropertyFormType["listing_purpose"] }))}>
+        <SelectTrigger><SelectValue placeholder="Listing purpose" /></SelectTrigger>
+        <SelectContent><SelectItem value="sale">For sale</SelectItem><SelectItem value="rent">For rent</SelectItem></SelectContent>
+      </Select>
+
       <div className="grid grid-cols-2 gap-4">
         <Select value={form.property_type} onValueChange={(v) => setForm((f) => ({ ...f, property_type: v as unknown as PropertyFormType['property_type'] }))}>
           <SelectTrigger>
@@ -192,6 +197,14 @@ export const PropertyForm = ({
         <p className="text-xs text-muted-foreground">{form.seo_title.length}/70 characters</p>
         <Textarea aria-label="SEO description" placeholder="Search description (optional)" value={form.seo_description} onChange={(e) => setForm((f) => ({ ...f, seo_description: e.target.value }))} maxLength={170} rows={3} />
         <p className="text-xs text-muted-foreground">{form.seo_description.length}/170 characters</p>
+        <Input aria-label="Custom property URL slug" placeholder="Custom URL slug (optional)" value={form.seo_slug} onChange={(e) => setForm((f) => ({ ...f, seo_slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/-+/g, "-") }))} />
+        <Input aria-label="Canonical URL" placeholder="Canonical URL (optional; same site only)" value={form.canonical_url} onChange={(e) => setForm((f) => ({ ...f, canonical_url: e.target.value }))} />
+        <Input aria-label="Social sharing image URL" placeholder="Social sharing image URL (optional)" value={form.social_image} onChange={(e) => setForm((f) => ({ ...f, social_image: e.target.value }))} />
+        <div className="rounded-md bg-muted/50 p-3 text-sm">
+          <p className="font-medium">Search preview</p>
+          <p className="mt-1 text-primary">{form.seo_title || `${form.title || "Property"} for ${form.listing_purpose === "rent" ? "Rent" : "Sale"} in ${form.location || "Kenya"} | Numero Ventures`}</p>
+          <p className="text-xs text-muted-foreground">{form.seo_description || form.description || `Explore this ${form.property_type} ${form.listing_purpose === "rent" ? "for rent" : "for sale"} in ${form.location || "Kenya"}. Contact Numero Ventures for details.`}</p>
+        </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.noindex} onChange={(e) => setForm((f) => ({ ...f, noindex: e.target.checked }))} /> Keep this listing out of search results</label>
       </section>
 

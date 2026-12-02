@@ -1930,10 +1930,10 @@ const deleteCookie = (c, name, opt) => {
   return deletedCookie;
 };
 const app = new Hono2();
-const allowedTables = /* @__PURE__ */ new Set(["properties", "buyer_inquiries", "property_submissions", "contact_submissions", "site_visits", "lead_activities", "blogs", "profiles", "user_roles", "page_views", "chat_conversations", "chat_messages"]);
-const publicReadable = /* @__PURE__ */ new Set(["properties", "blogs"]);
+const allowedTables = /* @__PURE__ */ new Set(["properties", "site_settings", "buyer_inquiries", "property_submissions", "contact_submissions", "site_visits", "lead_activities", "blogs", "profiles", "user_roles", "page_views", "chat_conversations", "chat_messages"]);
+const publicReadable = /* @__PURE__ */ new Set(["properties", "blogs", "site_settings"]);
 const publicInsert = /* @__PURE__ */ new Set(["buyer_inquiries", "property_submissions", "contact_submissions", "site_visits", "page_views", "chat_conversations", "chat_messages"]);
-const adminOnly = /* @__PURE__ */ new Set(["property_submissions", "blogs", "profiles", "user_roles", "page_views", "chat_conversations", "chat_messages"]);
+const adminOnly = /* @__PURE__ */ new Set(["site_settings", "property_submissions", "blogs", "profiles", "user_roles", "page_views", "chat_conversations", "chat_messages"]);
 const staffRoles = /* @__PURE__ */ new Set(["admin", "sales_agent", "sales_manager", "marketing_manager", "listing_manager", "content_manager"]);
 const fileBuckets = /* @__PURE__ */ new Set(["properties", "property-images", "blog-images"]);
 const mediaLimit = 145e4;
@@ -2051,6 +2051,7 @@ async function canSee(c, table, row, user) {
   if (!user) {
     if (table === "properties") return row.status === "available";
     if (table === "blogs") return row.published === true;
+    if (table === "site_settings") return ["contact_numbers", "team_members"].includes(row.id);
     if (table === "chat_conversations") return true;
     return false;
   }
@@ -2059,7 +2060,7 @@ async function canSee(c, table, row, user) {
     const lead = await first(c, "SELECT payload FROM records WHERE table_name=? AND id=?", "buyer_inquiries", row.inquiry_id);
     return lead ? decode(lead).assigned_to === user.id : false;
   }
-  if (user.role !== "admin" && !["buyer_inquiries", "lead_activities", "properties"].includes(table)) return false;
+  if (user.role !== "admin" && !["buyer_inquiries", "lead_activities", "properties", "site_settings"].includes(table)) return false;
   return true;
 }
 async function selectRecords(c, table) {
@@ -2292,19 +2293,79 @@ app.get("/api/public/properties/:slug", async (c) => {
 });
 app.get("/sitemap.xml", async (c) => {
   const base = (c.env.PUBLIC_SITE_URL || new URL(c.req.url).origin).replace(/\/$/, "");
-  const paths = ["/", "/about", "/contact", "/properties", "/our-services", "/buyers", "/property-sellers", "/investors", "/property-developers", "/diaspora-investors", "/property-guides", "/frequently-asked-questions", "/blogs"];
-  const properties = (await selectRecords(c, "properties")).filter((row) => row.status === "available" && !row.noindex && !row.is_demo);
-  const blogs = (await selectRecords(c, "blogs")).filter((row) => row.published && !row.noindex && row.slug);
-  const xml = [...paths.map((path) => `${base}${path}`), ...properties.map((row) => `${base}/property/${encodeURIComponent(propertySlug(row))}`), ...blogs.map((row) => `${base}/blog/${encodeURIComponent(row.slug)}`)];
-  const escape = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  return c.body(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${xml.map((url) => `<url><loc>${escape(url)}</loc></url>`).join("")}</urlset>`, 200, { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=300" });
+  const names = ["pages", "services", "guides", "categories", "properties", "vehicles", "blogs"];
+  const body = names.map((name) => `<sitemap><loc>${base}/sitemap-${name}.xml</loc></sitemap>`).join("");
+  return c.body(`<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${body}</sitemapindex>`, 200, { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=300" });
+});
+const xmlEscape = (value) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+async function sendSitemap(c, entries) {
+  const base = (c.env.PUBLIC_SITE_URL || new URL(c.req.url).origin).replace(/\/$/, "");
+  const rows = entries.map(({ loc, lastmod, images = [] }) => `<url><loc>${xmlEscape(loc)}</loc>${lastmod ? `<lastmod>${xmlEscape(String(lastmod).slice(0, 10))}</lastmod>` : ""}${images.map((src) => `<image:image><image:loc>${xmlEscape(new URL(src, base).href)}</image:loc></image:image>`).join("")}</url>`).join("");
+  return c.body(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${rows}</urlset>`, 200, { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=300" });
+}
+app.get("/sitemap-pages.xml", (c) => sendSitemap(c, ["/", "/about", "/contact", "/properties", "/buyers", "/property-sellers", "/investors", "/property-developers", "/diaspora-investors", "/property-guides", "/frequently-asked-questions", "/blogs"].map((path) => ({ loc: `${(c.env.PUBLIC_SITE_URL || new URL(c.req.url).origin).replace(/\/$/, "")}${path}` }))));
+app.get("/sitemap-services.xml", (c) => sendSitemap(c, ["/our-services", "/services/property-sales-marketing", "/services/property-marketing", "/services/property-selling", "/services/property-appraisal", "/services/investment-consultancy", "/services/property-acquisition", "/services/buyer-advisory", "/services/developer-marketing"].map((path) => ({ loc: `${(c.env.PUBLIC_SITE_URL || new URL(c.req.url).origin).replace(/\/$/, "")}${path}` }))));
+app.get("/sitemap-guides.xml", (c) => sendSitemap(c, ["/property-guides/buying-land-in-kenya", "/property-guides/verify-title-deed-kenya", "/property-guides/official-land-search-kenya"].map((path) => ({ loc: `${(c.env.PUBLIC_SITE_URL || new URL(c.req.url).origin).replace(/\/$/, "")}${path}` }))));
+app.get("/sitemap-categories.xml", async (c) => {
+  const base = (c.env.PUBLIC_SITE_URL || new URL(c.req.url).origin).replace(/\/$/, "");
+  const rows = (await selectRecords(c, "properties")).filter((r) => r.status === "available" && !r.noindex && !r.is_demo);
+  const defs = { land: ["land", "plot"], apartments: ["apartment"], houses: ["house"], commercial: ["commercial"] };
+  const entries = Object.entries(defs).filter(([, types]) => rows.some((r) => types.includes(r.property_type))).map(([name]) => ({ loc: `${base}/properties/${name}` }));
+  for (const location of new Set(rows.map((r) => slugify(r.county || r.location || "")).filter(Boolean))) entries.push({ loc: `${base}/locations/${location}` });
+  return sendSitemap(c, entries);
+});
+app.get("/sitemap-properties.xml", async (c) => {
+  const base = (c.env.PUBLIC_SITE_URL || new URL(c.req.url).origin).replace(/\/$/, "");
+  const rows = (await selectRecords(c, "properties")).filter((r) => r.status === "available" && !r.noindex && !r.is_demo);
+  return sendSitemap(c, rows.map((r) => ({ loc: workerPropertyCanonical(r, base), lastmod: r.updated_at || r.created_at, images: r.images || (r.image_url ? [r.image_url] : []) })));
+});
+app.get("/sitemap-vehicles.xml", (c) => sendSitemap(c, []));
+app.get("/sitemap-blogs.xml", async (c) => {
+  const base = (c.env.PUBLIC_SITE_URL || new URL(c.req.url).origin).replace(/\/$/, "");
+  const rows = (await selectRecords(c, "blogs")).filter((r) => r.published && !r.noindex && r.slug);
+  return sendSitemap(c, rows.map((r) => ({ loc: `${base}/blog/${encodeURIComponent(r.slug)}`, lastmod: r.updated_at || r.published_at, images: r.featured_image ? [r.featured_image] : [] })));
 });
 app.get("/robots.txt", (c) => c.text(`User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /staff
+Disallow: /admin
 Sitemap: ${(c.env.PUBLIC_SITE_URL || new URL(c.req.url).origin).replace(/\/$/, "")}/sitemap.xml
 `, 200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" }));
+const htmlEscape = (value) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+function workerPropertyCanonical(property, base) {
+  const fallback = `${base}/property/${encodeURIComponent(propertySlug(property))}`;
+  try {
+    const candidate = new URL(property.canonical_url, base);
+    return candidate.origin === new URL(base).origin ? candidate.href : fallback;
+  } catch {
+    return fallback;
+  }
+}
+app.get("/property/:slug", async (c) => {
+  const requested = c.req.param("slug");
+  const rows = await selectRecords(c, "properties");
+  const property = rows.find((r) => !r.is_demo && ["available", "sold"].includes(r.status) && (r.id === requested || propertySlug(r) === requested));
+  if (!property) return c.notFound();
+  const base = (c.env.PUBLIC_SITE_URL || new URL(c.req.url).origin).replace(/\/$/, "");
+  const canonical = workerPropertyCanonical(property, base);
+  if (requested !== propertySlug(property)) return c.redirect(canonical, 301);
+  const rent = property.listing_purpose === "rent";
+  const title = property.seo_title || `${property.title} for ${rent ? "Rent" : "Sale"} in ${property.location} | Numero Ventures Ltd.`;
+  const description = String(property.seo_description || `${property.title} for ${rent ? "rent" : "sale"} in ${property.location}, Kenya. View price, features and photos, then contact Numero Ventures Ltd. to enquire.`).slice(0, 160);
+  const image = property.social_image || property.images?.[0] || property.image_url || `${base}/numero-ventures-logo.webp`;
+  const price = property.price ? `KES ${Number(property.price).toLocaleString("en-KE")}` : "Price on request";
+  const schema = { "@context": "https://schema.org", "@type": property.property_type === "apartment" ? "Apartment" : property.property_type === "house" ? "House" : "Place", name: property.title, description: property.description || description, url: canonical, image: property.images || [image], address: { "@type": "PostalAddress", addressLocality: property.location, addressCountry: "KE" }, offers: property.price ? { "@type": "Offer", price: property.price, priceCurrency: "KES", availability: property.status === "sold" ? "https://schema.org/SoldOut" : "https://schema.org/InStock", url: canonical } : void 0 };
+  const crumbs = { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Home", item: `${base}/` }, { "@type": "ListItem", position: 2, name: "Properties", item: `${base}/properties` }, { "@type": "ListItem", position: 3, name: property.title, item: canonical }] };
+  const response = await c.env.ASSETS.fetch(new Request(new URL("/index.html", c.req.url), { headers: c.req.raw.headers }));
+  if (!response.ok) return response;
+  let html = await response.text();
+  const head = `<meta name="description" content="${htmlEscape(description)}"><meta name="robots" content="${property.noindex || property.status !== "available" ? "noindex, nofollow" : "index, follow, max-image-preview:large"}"><link rel="canonical" href="${htmlEscape(canonical)}"><meta property="og:type" content="website"><meta property="og:title" content="${htmlEscape(title)}"><meta property="og:description" content="${htmlEscape(description)}"><meta property="og:image" content="${htmlEscape(image)}"><meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">${JSON.stringify([schema, crumbs]).replaceAll("<", "\\u003c")}<\/script>`;
+  html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${htmlEscape(title)}</title>`).replace(/<meta\s+name="description"[^>]*>/i, "").replace(/<meta\s+name="robots"[^>]*>/gi, "").replace(/<link\s+rel="canonical"[^>]*>/gi, "").replace("</head>", `${head}</head>`);
+  const markup = `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/properties">Listings</a> / ${htmlEscape(property.location)}</nav><article><h1>${htmlEscape(property.title)}</h1><p>${htmlEscape(property.listing_purpose === "rent" ? "For rent" : "For sale")} · ${htmlEscape(property.property_type || "Property")} · ${htmlEscape(property.location)}, Kenya</p><p><strong>${htmlEscape(price)}</strong></p>${image ? `<img src="${htmlEscape(image)}" alt="${htmlEscape(property.title)} in ${htmlEscape(property.location)}" width="1200" height="800">` : ""}<p>${htmlEscape(property.description || description)}</p>${property.size ? `<p>Size: ${htmlEscape(property.size)}</p>` : ""}${property.bedrooms ? `<p>Bedrooms: ${htmlEscape(property.bedrooms)}</p>` : ""}${property.bathrooms ? `<p>Bathrooms: ${htmlEscape(property.bathrooms)}</p>` : ""}<p><a href="/contact">Contact Numero Ventures Ltd. about this property</a></p></article></main>`;
+  html = html.replace(/<div\s+id="root"[^>]*><\/div>/i, `<div id="root">${markup}</div>`);
+  return new Response(html, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=60, stale-while-revalidate=300" } });
+});
 app.all("/api/events", (c) => {
   const stream = new ReadableStream({ start(controller) {
     const enc = new TextEncoder();

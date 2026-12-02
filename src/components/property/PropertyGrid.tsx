@@ -30,7 +30,7 @@ export const PropertyGrid = ({ properties, loading, errorMsg, fetchProperties, c
   if (errorMsg) {
     return (
       <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-6 text-center">
-        <p className="font-semibold mb-2">Unable to load properties</p>
+        <p className="font-semibold mb-2">Unable to load listings</p>
         <p className="text-sm mb-4">{errorMsg}</p>
         <Button onClick={fetchProperties} variant="outline">Try Again</Button>
       </div>
@@ -43,9 +43,9 @@ export const PropertyGrid = ({ properties, loading, errorMsg, fetchProperties, c
         <div className="w-24 h-24 bg-muted rounded-full flex items-center justify-center mx-auto mb-6">
           <Building2 className="h-12 w-12 text-muted-foreground" />
         </div>
-        <h3 className="text-xl font-semibold text-foreground mb-2">No properties found</h3>
+        <h3 className="text-xl font-semibold text-foreground mb-2">No listings found</h3>
         <p className="text-muted-foreground mb-6 max-w-md mx-auto">
-          We couldn't find any properties matching your criteria. Try adjusting your filters or search terms.
+          We couldn't find any listings matching your criteria. Try adjusting your filters or search terms.
         </p>
         <Button onClick={clearFilters}>Clear All Filters</Button>
       </div>
@@ -56,7 +56,7 @@ export const PropertyGrid = ({ properties, loading, errorMsg, fetchProperties, c
     <>
       <div className="flex items-center justify-between mb-6">
         <p className="text-muted-foreground">
-          Showing <span className="font-semibold text-foreground">{properties.length}</span> properties
+          Showing <span className="font-semibold text-foreground">{properties.length}</span> listings
         </p>
       </div>
 
@@ -64,7 +64,8 @@ export const PropertyGrid = ({ properties, loading, errorMsg, fetchProperties, c
         {properties.map((property, i) => (
           <PropertyCard
             key={property.id}
-            property={Object.assign(property, { __delay: i * 70 }) as unknown as Property}
+            property={property}
+            delay={i * 70}
           />
         ))}
       </div>

@@ -41,7 +41,7 @@ const PropertyDetails: React.FC<Props> = ({ property }) => {
         <div className="bg-card p-4 rounded-xl border border-border">
           <MapPin size={24} className="text-primary mb-2" />
           <p className="text-sm text-muted-foreground">County</p>
-          <p className="font-semibold">{property.county || '—'}</p>
+          <p className="font-semibold">{property.county || 'Not provided'}</p>
         </div>
       </div>
 

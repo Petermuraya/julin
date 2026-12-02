@@ -29,6 +29,10 @@ const emptyForm: PropertyFormType = {
   bathrooms: "",
   seo_title: "",
   seo_description: "",
+  seo_slug: "",
+  canonical_url: "",
+  social_image: "",
+  listing_purpose: "sale",
   noindex: false,
 };
 
@@ -442,6 +446,10 @@ const AdminProperties = () => {
       bathrooms: property.bathrooms?.toString() || "",
       seo_title: property.seo_title || "",
       seo_description: property.seo_description || "",
+      seo_slug: property.seo_slug || "",
+      canonical_url: property.canonical_url || "",
+      social_image: property.social_image || "",
+      listing_purpose: property.listing_purpose || "sale",
       noindex: !!property.noindex,
       
     });
@@ -460,6 +468,9 @@ const AdminProperties = () => {
       if (!form.title.trim()) throw new Error("Title is required");
       if (!form.location.trim()) throw new Error("Location is required");
       if (!form.price || Number(form.price) <= 0) throw new Error("Price must be a positive number");
+      const requestedSlug = form.seo_slug.trim().toLowerCase();
+      if (requestedSlug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(requestedSlug)) throw new Error("SEO slug must use lowercase letters, numbers, and hyphens.");
+      if (requestedSlug && properties.some((property) => property.seo_slug === requestedSlug && property.id !== editingId)) throw new Error("That SEO slug is already used by another property.");
 
       let imageUrls: string[] = [...existingImages];
       let videoUrls: string[] = [...existingVideos];
@@ -542,6 +553,10 @@ const AdminProperties = () => {
         bathrooms: form.bathrooms ? Number(form.bathrooms) : null,
         seo_title: form.seo_title.trim() || null,
         seo_description: form.seo_description.trim() || null,
+        seo_slug: requestedSlug || null,
+        canonical_url: form.canonical_url.trim() || null,
+        social_image: form.social_image.trim() || null,
+        listing_purpose: form.listing_purpose,
         noindex: form.noindex,
         
         is_admin_property: true,

@@ -76,7 +76,7 @@ export const PreChatForm: React.FC<PreChatFormProps> = ({
             <Bot className="h-6 w-6 text-primary" />
           </div>
 
-          <CardTitle className="text-xl">Mary — Virtual Assistant</CardTitle>
+          <CardTitle className="text-xl">Mary, the Virtual Assistant</CardTitle>
 
           <p className="mt-2 text-sm text-muted-foreground">
             Share your contact details so I can assist you better and follow up

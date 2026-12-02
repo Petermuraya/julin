@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, CheckCircle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 
 import type { Property } from '@/types/property';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 
 interface Props {
   property: Property;
@@ -12,6 +13,7 @@ const PropertyGallery: React.FC<Props> = ({ property }) => {
   const images = property?.images?.length ? property.images : ['/placeholder.svg'];
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const reducedMotion = useReducedMotion();
 
   const nextImage = () => setCurrentImageIndex((prev) => (prev + 1) % images.length);
   const prevImage = () => setCurrentImageIndex((prev) => (prev - 1 + images.length) % images.length);
@@ -23,11 +25,18 @@ const PropertyGallery: React.FC<Props> = ({ property }) => {
           className="relative h-[400px] md:h-[500px] cursor-pointer"
           onClick={() => setLightboxOpen(true)}
         >
-          <img
-            src={images[currentImageIndex]}
-            alt={`${property?.title || 'Property'} - Image ${currentImageIndex + 1}`}
-            className="w-full h-full object-cover"
-          />
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.img
+              key={images[currentImageIndex]}
+              src={images[currentImageIndex]}
+              alt={`${property?.title || 'Property'} - Image ${currentImageIndex + 1}`}
+              className="absolute inset-0 w-full h-full object-cover"
+              initial={reducedMotion ? false : { opacity: 0, scale: 1.01 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={reducedMotion ? undefined : { opacity: 0 }}
+              transition={{ duration: reducedMotion ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
+            />
+          </AnimatePresence>
 
           {images.length > 1 && (
             <>

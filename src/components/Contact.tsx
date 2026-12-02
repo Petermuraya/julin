@@ -1,5 +1,5 @@
 import { useState, FormEvent } from "react";
-import { Mail, CheckCircle, AlertCircle, Loader, MessageCircle } from "lucide-react";
+import { Mail, MapPin, Clock, Phone, CheckCircle, AlertCircle, Loader, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -12,8 +12,9 @@ import useInView from "@/hooks/use-in-view";
 interface ContactInfo {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
-  value: string;
-  href: string;
+  value?: string;
+  href?: string;
+  links?: { value: string; href: string }[];
   description?: string;
 }
 
@@ -38,6 +39,24 @@ const Contact = () => {
   const left = useInView<HTMLDivElement>();
   const formRef = useInView<HTMLDivElement>();
   const contactInfo: ContactInfo[] = [
+    {
+      icon: Phone,
+      label: "Call Numero Ventures",
+      links: [
+        { value: "+254 704 721 522", href: "tel:+254704721522" },
+        { value: "+254 720 561 168", href: "tel:+254720561168" },
+      ],
+      description: "Call either number to reach our team.",
+    },
+    {
+      icon: Mail,
+      label: "Email Us",
+      links: [
+        { value: "info@numeroventuresltd.co.ke", href: "mailto:info@numeroventuresltd.co.ke" },
+        { value: "admin@numeroventuresltd.co.ke", href: "mailto:admin@numeroventuresltd.co.ke" },
+      ],
+      description: "Choose the address that best fits your enquiry.",
+    },
     {
       icon: Mail,
       label: "Contact Numero Ventures",
@@ -79,16 +98,12 @@ const Contact = () => {
             className={`lg:col-span-1 space-y-6 transition-all duration-700 ${left.inView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'}`}
           >
             {contactInfo.map((item, index) => (
-              <a
+              <div
                 key={index}
-                href={item.href}
-                aria-label={`${item.label}: ${item.value}`}
-                target={item.href.startsWith('http') ? '_blank' : undefined}
-                rel={item.href.startsWith('http') ? 'noopener noreferrer' : undefined}
                 style={{ transitionDelay: `${index * 80}ms` }}
                 className={cn(
                   "flex items-start gap-4 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200",
-                  "hover:border-primary/30 hover:shadow-lg hover:bg-slate-50 transition-all duration-500",
+                  "hover:border-primary/30 hover:shadow-lg transition-all duration-300",
                   left.inView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
                 )}
               >
@@ -98,13 +113,44 @@ const Contact = () => {
 
                 <div className="flex-1">
                   <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">{item.label}</p>
-                  <p className="font-semibold text-slate-900 text-sm md:text-base mt-1">{item.value}</p>
+                  {item.links ? (
+                    <div className="mt-1 space-y-1">
+                      {item.links.map((link) => <a key={link.href} href={link.href} className="block break-words font-semibold text-slate-900 text-sm md:text-base hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{link.value}</a>)}
+                    </div>
+                  ) : (
+                    <a href={item.href} className="mt-1 block font-semibold text-slate-900 text-sm md:text-base hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{item.value}</a>
+                  )}
                   {item.description && (
                     <p className="text-xs text-slate-600 mt-1">{item.description}</p>
                   )}
                 </div>
-              </a>
+              </div>
             ))}
+
+            <div className="flex items-start gap-4 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200">
+              <div className="w-12 h-12 bg-gradient-to-br from-primary to-primary/80 rounded-xl flex items-center justify-center flex-shrink-0">
+                <MapPin className="h-6 w-6 text-white" />
+              </div>
+              <div className="flex-1">
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Visit Us</p>
+                <address className="not-italic font-semibold text-slate-900 text-sm md:text-base mt-1 leading-relaxed">
+                  Ciata Mall, Block A, 3rd Floor<br />
+                  Along Kiambu Road<br />
+                  Nairobi / Kiambu, Kenya
+                </address>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-4 p-5 sm:p-6 bg-white rounded-2xl border border-slate-200">
+              <div className="w-12 h-12 bg-gradient-to-br from-primary to-primary/80 rounded-xl flex items-center justify-center flex-shrink-0">
+                <Clock className="h-6 w-6 text-white" />
+              </div>
+              <div className="flex-1">
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Operating Hours</p>
+                <p className="font-semibold text-slate-900 text-sm md:text-base mt-1">Monday – Friday</p>
+                <p className="text-xs text-slate-600 mt-1">9:00 AM – 5:00 PM</p>
+              </div>
+            </div>
 
             {/* Why Choose Us */}
             <div className="p-5 sm:p-6 bg-gradient-to-br from-primary/5 to-accent/5 rounded-2xl border border-primary/10 mt-8">

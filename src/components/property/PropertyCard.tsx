@@ -8,6 +8,10 @@ import {
   Image as ImageIcon,
   ChevronLeft,
   ChevronRight,
+  MessageCircle,
+  Heart,
+  BedDouble,
+  Bath,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -28,17 +32,19 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { backend } from "@/lib/backend";
 import { generateWhatsAppLink } from "@/lib/whatsapp";
 import type { Property } from "@/types/property";
-import useInView from "@/hooks/use-in-view";
 import { normalizeImageUrl } from "@/lib/imageUtils";
 import { propertySlug } from "@/lib/propertySeo";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import Reveal from "@/components/ui/Reveal";
+import { cardHover } from "@/lib/motion";
 
 interface PropertyCardProps {
   property: Property;
   delay?: number;
 }
 
-const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
-  const reveal = useInView<HTMLDivElement>();
+const PropertyCard: React.FC<PropertyCardProps> = ({ property, delay = 0 }) => {
+  const reducedMotion = useReducedMotion();
   const {
     id,
     title,
@@ -56,6 +62,7 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
 
   // Inquiry dialog & form state
   const [inquiryOpen, setInquiryOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [buyerName, setBuyerName] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
   const [message, setMessage] = useState(`I'm interested in ${title}. Kindly share more details.`);
@@ -89,7 +96,8 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
   };
 
   // Lightbox / gallery - normalize all image URLs
-  const gallery = (images || []).map(img => normalizeImageUrl(img));
+  const imageSources = Array.isArray(images) && images.length ? images : property.image_url ? [property.image_url] : [];
+  const gallery = imageSources.map(img => normalizeImageUrl(img));
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const openLightboxAt = useCallback((i: number, e?: React.MouseEvent) => {
@@ -120,19 +128,19 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
     return () => window.removeEventListener("keydown", onKey);
   }, [lightboxOpen, gallery.length, prev, next]);
 
-  const statusLabel = property.is_demo ? "Sample Listing" : property.source_url ? "Market Listing" : status === "available" ? "For Sale" : status === "sold" ? "Sold" : status === "pending" ? "Pending" : String(status);
+  const statusLabel = property.is_demo ? "Sample Listing" : status === "available" ? "Available" : status === "sold" ? "Sold" : status === "pending" ? "Pending" : String(status);
+  const purposeLabel = property.listing_purpose === "rent" ? "For Rent" : "For Sale";
 
   return (
-    <Link to={`/property/${propertySlug(property)}`} className="block" aria-label={`View details for ${title}`}>
-      <article
-        ref={reveal.ref as React.RefObject<HTMLElement>}
-        style={{ transitionDelay: `${(property as any).__delay ?? 0}ms` }}
-        className={`group bg-card rounded-2xl overflow-hidden shadow-card hover:shadow-card-hover transition-all duration-300 hover:-translate-y-1 ${
-          reveal.inView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
-        }`}
+    <Reveal delay={Math.min(delay, 350) / 1000} className="h-full">
+    <Link to={`/property/${propertySlug(property)}`} className="block h-full" aria-label={`View details for ${title}`}>
+      <motion.article
+        whileHover={reducedMotion ? undefined : cardHover}
+        style={{ transitionDelay: `${Math.min(delay, 350)}ms` }}
+        className="motion-card group h-full border border-slate-200/80 bg-white rounded-2xl overflow-hidden shadow-[0_8px_24px_rgba(26,46,88,0.08)] hover:shadow-[0_16px_38px_rgba(26,46,88,0.14)] transition-shadow duration-300"
       >
         {/* Image */}
-        <div className="relative h-64 overflow-hidden">
+        <div className="relative h-56 overflow-hidden sm:h-60">
           <button
             onClick={(e) => openLightboxAt(0, e)}
             className="block w-full h-full p-0 border-0 bg-transparent cursor-zoom-in"
@@ -149,6 +157,7 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
               fetchPriority="low"
               sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 33vw"
               className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+              onError={(event) => { event.currentTarget.src = "/placeholder.svg"; }}
             />
             <div className="absolute inset-0 bg-gradient-to-t from-navy/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
           </button>
@@ -158,24 +167,27 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
             className={`absolute top-4 left-4 ${
               property.is_demo
                 ? "bg-amber-100 text-amber-900"
-                : property.source_url
-                ? "bg-sky-100 text-sky-900"
-                : statusLabel === "For Sale"
-                ? "bg-primary text-primary-foreground"
+                : statusLabel === "Available"
+                ? "bg-emerald-600 text-white"
                 : statusLabel === "Sold"
-                ? "bg-destructive text-destructive-foreground"
-                : "bg-muted text-muted-foreground"
+                ? "bg-rose-600 text-white"
+                : "bg-slate-900 text-white"
             }`}
             aria-hidden
           >
+            <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-current opacity-70" />
             {statusLabel}
           </Badge>
+
+          <button type="button" className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-[#142a56] shadow-md transition hover:scale-105" aria-label={saved ? "Remove saved listing" : "Save listing"} onClick={(event) => { event.preventDefault(); event.stopPropagation(); setSaved((value) => !value); }}>
+            <Heart size={19} className={saved ? "fill-rose-600 text-rose-600" : ""} />
+          </button>
 
           {/* Media indicators */}
           <div className="absolute bottom-4 left-4 flex gap-2">
             <span className="flex items-center gap-1 bg-navy/80 text-primary-foreground text-xs px-2 py-1 rounded">
               <ImageIcon className="h-3 w-3" />
-              {gallery.length}
+              {gallery.length} {gallery.length === 1 ? "Photo" : "Photos"}
             </span>
             {video_url && (
               <span className="flex items-center gap-1 bg-accent/90 text-accent-foreground text-xs px-2 py-1 rounded">
@@ -187,82 +199,61 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
         </div>
 
         {/* Content */}
-        <div className="p-6">
-          <h3 className="font-display text-xl font-semibold text-foreground mb-2 line-clamp-1">
+        <div className="p-4 sm:p-5">
+          <h3 className="font-display text-lg font-bold leading-snug text-[#111b37] mb-2 line-clamp-2 min-h-[3.1rem]">
             {title}
           </h3>
 
           <div className="flex items-center gap-2 text-muted-foreground mb-4">
             <MapPin className="h-4 w-4 text-primary" />
-            <span className="text-sm">{location}</span>
+            <span className="text-sm text-[#35435e]">{location}</span>
           </div>
 
-          <div className="flex items-center gap-4 mb-4">
-            <div className="flex items-center gap-2">
-              <Maximize className="h-4 w-4 text-primary" />
-              <span className="text-sm text-muted-foreground">{size}</span>
-            </div>
+          <div className="mb-4 flex min-h-7 items-center gap-3 overflow-hidden border-y border-slate-100 py-2 text-xs text-[#34415c]">
+            {property.bedrooms ? <span className="flex shrink-0 items-center gap-1.5"><BedDouble className="h-4 w-4" />{property.bedrooms} Beds</span> : null}
+            {property.bathrooms ? <span className="flex shrink-0 items-center gap-1.5 border-l border-slate-200 pl-3"><Bath className="h-4 w-4" />{property.bathrooms} Baths</span> : null}
+            {size ? <span className="flex min-w-0 items-center gap-1.5 truncate border-l border-slate-200 pl-3"><Maximize className="h-4 w-4 shrink-0" /><span className="truncate">{size}</span></span> : !property.bedrooms && !property.bathrooms ? <span className="text-slate-500">{property.property_type}</span> : null}
           </div>
 
-          <p className="text-sm text-muted-foreground mb-4 line-clamp-2">{description}</p>
+          <p className="text-sm text-muted-foreground mb-4 line-clamp-2 min-h-10">{description}</p>
 
           <div className="border-t border-border pt-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-muted-foreground">Price</p>
-                <p className="font-display text-2xl font-bold text-primary">{`KES ${Number(price).toLocaleString()}`}</p>
+                <p className="text-xs text-muted-foreground">{property.listing_purpose === "rent" ? "Monthly rent" : "Price"}</p>
+                <p className="font-display text-xl font-bold text-[#111b37] sm:text-2xl">{`KES ${Number(price).toLocaleString()}`}{property.listing_purpose === "rent" ? <span className="text-xs font-medium"> / month</span> : null}</p>
               </div>
+              <Badge variant="secondary" className="rounded-full bg-emerald-50 px-3 text-emerald-800">{purposeLabel}</Badge>
+            </div>
 
+            <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
               <div className="flex gap-2">
-                {property.is_demo || property.source_url ? (
-                  <span className="text-xs text-muted-foreground self-center">{property.source_url ? "Source listing" : "Illustrative sample"}</span>
-                ) : (
-                  <>
-                <Button variant="ghost" size="sm" asChild>
-                  <a
-                    href={`tel:${seller_phone}`}
-                    className="flex items-center gap-2"
-                    onClick={(e) => e.stopPropagation()}
-                    aria-label={`Call seller of ${title}`}
-                  >
-                    <Phone className="h-4 w-4" />
-                    Call
-                  </a>
+                <Button size="sm" className="rounded-full bg-[#111b37] px-4 text-white hover:bg-[#253960]" asChild>
+                  <span>View Details <ChevronRight className="ml-1 h-4 w-4" /></span>
                 </Button>
-
                 <Dialog open={inquiryOpen} onOpenChange={setInquiryOpen}>
-                  <DialogTrigger asChild>
-                    <Button size="sm" onClick={(e) => (e.stopPropagation(), setInquiryOpen(true))}>Inquire</Button>
-                  </DialogTrigger>
-
+                  <DialogTrigger asChild><Button size="sm" variant="ghost" className="rounded-full text-[#17274b]" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setInquiryOpen(true); }}>Enquire</Button></DialogTrigger>
                   <DialogContent onClick={(e) => e.stopPropagation()} aria-describedby={undefined}>
-                    <DialogHeader>
-                      <DialogTitle>Contact Seller</DialogTitle>
-                    </DialogHeader>
-
-                    <div className="grid gap-2">
-                      <Input placeholder="Your name" value={buyerName} onChange={(e) => setBuyerName(e.target.value)} />
-                      <Input placeholder="Your phone (e.g. 07xxxxxxxx)" value={buyerPhone} onChange={(e) => setBuyerPhone(e.target.value)} />
-                      <Textarea value={message} onChange={(e) => setMessage(e.target.value)} />
-                    </div>
-
-                    <DialogFooter>
-                      <div className="flex gap-2">
-                        <Button variant="outline" onClick={(e) => { e.stopPropagation(); setInquiryOpen(false); }}>Cancel</Button>
-                        <Button onClick={handleContact} disabled={inquiryMutation.isPending}>
-                          {inquiryMutation.isPending ? "Sending…" : "Send & WhatsApp"}
-                        </Button>
-                      </div>
-                    </DialogFooter>
+                    <DialogHeader><DialogTitle>Enquire about this listing</DialogTitle></DialogHeader>
+                    <div className="grid gap-2"><Input placeholder="Your name" value={buyerName} onChange={(e) => setBuyerName(e.target.value)} /><Input placeholder="Your phone (e.g. 07xxxxxxxx)" value={buyerPhone} onChange={(e) => setBuyerPhone(e.target.value)} /><Textarea value={message} onChange={(e) => setMessage(e.target.value)} /></div>
+                    <DialogFooter><div className="flex gap-2"><Button variant="outline" onClick={(e) => { e.stopPropagation(); setInquiryOpen(false); }}>Cancel</Button><Button onClick={handleContact} disabled={inquiryMutation.isPending}>{inquiryMutation.isPending ? "Sending…" : "Send & WhatsApp"}</Button></div></DialogFooter>
                   </DialogContent>
                 </Dialog>
-                  </>
-                )}
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {seller_phone && <a href={`tel:${seller_phone}`} className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-[#13244a] hover:bg-slate-200" onClick={(e) => { e.preventDefault(); e.stopPropagation(); window.location.href = `tel:${seller_phone}`; }} aria-label={`Call about ${title}`}><Phone className="h-4 w-4" /></a>}
+                {seller_phone && <a href={generateWhatsAppLink(seller_phone, `Hello, I am interested in ${title} in ${location}.`)} target="_blank" rel="noopener noreferrer" className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100" onClick={(e) => e.stopPropagation()} aria-label={`WhatsApp about ${title}`}><MessageCircle className="h-4 w-4" /></a>}
               </div>
             </div>
+
+              {/* Keep market source disclosure for imported listings. */}
+              {property.is_demo || property.source_url ? (
+                <p className="mt-2 text-right text-[10px] text-muted-foreground">{property.source_url ? "Market listing" : "Illustrative sample"}</p>
+              ) : null}
+
           </div>
         </div>
-      </article>
+      </motion.article>
 
       {/* Lightbox dialog */}
       <Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>
@@ -274,7 +265,18 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
             <div className="relative w-full max-w-3xl">
               {gallery.length > 0 ? (
                 <>
-                  <img src={gallery[index]} alt={`${title} (${index + 1}/${gallery.length})`} className="w-full h-[480px] object-cover rounded" />
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.img
+                      key={gallery[index]}
+                      src={gallery[index]}
+                      alt={`${title} (${index + 1}/${gallery.length})`}
+                      className="w-full h-[480px] object-cover rounded"
+                      initial={reducedMotion ? false : { opacity: 0, x: 8 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={reducedMotion ? undefined : { opacity: 0, x: -8 }}
+                      transition={{ duration: reducedMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+                    />
+                  </AnimatePresence>
                   <button aria-label="Previous image" className="absolute left-2 top-1/2 -translate-y-1/2 p-2 bg-black/40 rounded" onClick={prev}>
                     <ChevronLeft className="h-5 w-5 text-white" />
                   </button>
@@ -308,6 +310,7 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
         </DialogContent>
       </Dialog>
     </Link>
+    </Reveal>
   );
 };
 

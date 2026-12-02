@@ -8,6 +8,8 @@ import { ArrowLeft, BookOpen, Calendar, User, Eye, Share2 } from "lucide-react";
 
 import { backend } from "@/lib/backend";
 import { Seo } from "@/components/Seo";
+import Reveal from "@/components/ui/Reveal";
+import ImageReveal from "@/components/ui/ImageReveal";
 
 type BlogRecord = { id: string; slug: string; title: string; excerpt?: string | null; content: string; featured_image?: string | null; author_name?: string | null; published: boolean; published_at?: string | null; updated_at?: string | null; tags?: string[] | null; view_count?: number; seo_title?: string | null; seo_description?: string | null; noindex?: boolean; canonical_url?: string | null; social_title?: string | null; social_description?: string | null; social_image?: string | null };
 
@@ -122,7 +124,7 @@ const BlogDetailPage = () => {
         {/* Hero Section */}
         <section className="bg-gradient-to-r from-primary to-primary/80 text-primary-foreground py-16">
           <div className="container mx-auto px-4">
-            <div className="max-w-4xl mx-auto text-center">
+            <Reveal className="max-w-4xl mx-auto text-center">
               <Link to="/blogs" className="inline-flex items-center text-primary-foreground/80 hover:text-primary-foreground mb-6">
                 <ArrowLeft className="mr-2" size={16} />
                 Back to Blogs
@@ -131,7 +133,7 @@ const BlogDetailPage = () => {
               <p className="text-xl text-primary-foreground/80 max-w-2xl mx-auto">
                 {blog.excerpt}
               </p>
-            </div>
+            </Reveal>
           </div>
         </section>
 
@@ -140,7 +142,7 @@ const BlogDetailPage = () => {
           <div className="container mx-auto px-4">
             <article className="max-w-4xl mx-auto">
               {/* Featured Image */}
-              <div className="aspect-video rounded-lg overflow-hidden mb-8">
+              <ImageReveal className="aspect-video rounded-lg mb-8">
                 <img
                   src={blog.featured_image || "/placeholder.svg"}
                   alt={blog.title}
@@ -149,7 +151,7 @@ const BlogDetailPage = () => {
                   height={675}
                   className="w-full h-full object-cover"
                 />
-              </div>
+              </ImageReveal>
 
               {/* Meta Information */}
               <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground mb-8 p-4 bg-muted rounded-lg border">
@@ -186,13 +188,15 @@ const BlogDetailPage = () => {
               </div>
 
               {/* Content */}
+              <Reveal>
               <div
                 className="prose prose-lg max-w-none dark:prose-invert"
                 dangerouslySetInnerHTML={sanitizedHtml ? { __html: sanitizedHtml } : undefined}
               />
+              </Reveal>
 
               {/* CTA */}
-              <div className="mt-12 p-6 bg-muted rounded-lg">
+              <Reveal className="mt-12"><div className="p-6 bg-muted rounded-lg">
                 <h3 className="text-xl font-bold mb-2">Need Help with Your Property Search?</h3>
                 <p className="text-muted-foreground mb-4">
                   Numero Ventures Ltd. is here to help you find the perfect property. Contact us today for expert guidance.
@@ -200,7 +204,7 @@ const BlogDetailPage = () => {
                 <Link to="/contact">
                   <Button>Contact Us</Button>
                 </Link>
-              </div>
+              </div></Reveal>
             </article>
           </div>
         </section>

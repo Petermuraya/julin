@@ -24,7 +24,7 @@ export const AdminPropertiesFilters = ({
       <div className="relative flex-1">
         <Search className="absolute left-3 top-3 text-muted-foreground" size={20} />
         <Input
-          placeholder="Search properties by title or location..."
+          placeholder="Search listings by title or location..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           className="pl-10 py-2 h-10"

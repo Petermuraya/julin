@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { backend } from "@/lib/backend";
 import { Seo, canonicalUrl } from "@/components/Seo";
 import { propertySlug, slugify } from "@/lib/propertySeo";
+import Reveal from "@/components/ui/Reveal";
+import ImageReveal from "@/components/ui/ImageReveal";
 import type { Property as PropertyRecord } from "@/types/property";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,6 +13,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatPhoneForWhatsApp, generateWhatsAppLink } from "@/lib/whatsapp";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
 
 type Property = PropertyRecord & { image?: string };
 
@@ -25,6 +29,15 @@ const  PropertyDetailPage = () => {
   const [buyerPhone, setBuyerPhone] = useState("");
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [contactNumbers, setContactNumbers] = useState<{ whatsapp_phone: string; call_phone: string } | null>(null);
+
+  useEffect(() => {
+    const loadContactNumbers = async () => {
+      const { data } = await backend.from("site_settings").select("*").eq("id", "contact_numbers").maybeSingle();
+      if (data) setContactNumbers({ whatsapp_phone: data.whatsapp_phone || "", call_phone: data.call_phone || "" });
+    };
+    void loadContactNumbers();
+  }, []);
 
   useEffect(() => {
     const fetchProperty = async () => {
@@ -106,7 +119,8 @@ const  PropertyDetailPage = () => {
       if (insertError) throw insertError;
 
       // Redirect to WhatsApp
-      const formattedPhone = formatPhoneForWhatsApp(property.seller_phone);
+      const formattedPhone = formatPhoneForWhatsApp(contactNumbers?.whatsapp_phone);
+      if (!formattedPhone) throw new Error("The WhatsApp contact number has not been configured yet.");
       const whatsappMessage = `Hi! I'm interested in "${property.title}" listed at KES ${property.price.toLocaleString()}. ${message || "Please provide more details."}`;
       const whatsappLink = generateWhatsAppLink(formattedPhone, whatsappMessage);
 
@@ -127,37 +141,47 @@ const  PropertyDetailPage = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 py-8 px-4">
+      <div className="min-h-screen bg-slate-50">
+        <Navbar />
+        <main className="py-8 px-4">
         <div className="max-w-4xl mx-auto">
           <Skeleton className="h-96 w-full mb-6" />
           <Skeleton className="h-8 w-2/3 mb-4" />
           <Skeleton className="h-4 w-1/2 mb-8" />
           <Skeleton className="h-32 w-full" />
         </div>
+        </main>
+        <Footer />
       </div>
     );
   }
 
   if (error || !property) {
     return (
-      <div className="min-h-screen bg-slate-50 py-8 px-4 flex items-center justify-center">
+      <div className="min-h-screen bg-slate-50 flex flex-col">
+        <Navbar />
+        <main className="flex-1 py-8 px-4 flex items-center justify-center">
         <div className="text-center">
           <p className="text-xl text-slate-700 mb-4">{error || "Property not found"}</p>
           <Button onClick={() => navigate("/properties")}>
-            Back to Properties
+            Back to Listings
           </Button>
         </div>
+        </main>
+        <Footer />
       </div>
     );
   }
 
   // SEO-optimized description
-  const seoDescription = (property.seo_description || `${property.title} in ${property.location}. View listing details, price and property information from Numero Ventures Ltd.`).slice(0, 160);
+  const listingTerm = property.listing_purpose === "rent" ? "for rent" : property.listing_purpose === "sale" ? "for sale" : "";
+  const generatedTitle = `${property.title}${listingTerm ? ` ${listingTerm}` : ""} in ${property.location} | Numero Ventures Ltd.`;
+  const seoDescription = (property.seo_description || `${property.title}${listingTerm ? ` ${listingTerm}` : ""} in ${property.location}, Kenya. ${property.price ? `KES ${property.price.toLocaleString()}. ` : ""}Review listing details and contact Numero Ventures Ltd. to enquire.`).slice(0, 160);
   const canonicalPath = `/property/${propertySlug(property)}`;
   const propertyName = property.property_type === "apartment" ? "Apartment" : property.property_type === "house" ? "House" : property.property_type === "commercial" ? "Place" : "Place";
 
   // Structured Data (JSON-LD)
-  const structuredData = {
+  const structuredData = [{
     "@context": "https://schema.org",
     "@type": propertyName,
     name: property.title,
@@ -176,13 +200,23 @@ const  PropertyDetailPage = () => {
     provider: { "@type": "Organization", name: "Numero Ventures Ltd.", url: canonicalUrl("/") },
     datePublished: new Date(property.created_at).toISOString(),
     dateModified: new Date(property.updated_at).toISOString(),
-  };
+  }, {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: canonicalUrl("/") },
+      { "@type": "ListItem", position: 2, name: "Listings", item: canonicalUrl("/properties") },
+      { "@type": "ListItem", position: 3, name: property.title, item: canonicalUrl(canonicalPath) },
+    ],
+  }];
 
   return (
     <>
-    <Seo title={property.seo_title || `${property.title} in ${property.location} | Numero Ventures Ltd.`} description={seoDescription} path={canonicalPath} image={property.image} structuredData={structuredData} noindex={!!property.noindex || !!property.is_demo || property.status !== "available"} />
+    <Seo title={property.seo_title || generatedTitle} description={seoDescription} path={canonicalPath} canonical={property.canonical_url} image={property.social_image || property.image} structuredData={structuredData} noindex={!!property.noindex || !!property.is_demo || property.status !== "available"} />
 
-      <div className="min-h-screen bg-slate-50 py-8 px-4">
+      <div className="min-h-screen bg-slate-50">
+        <Navbar />
+        <main className="py-8 px-4">
         <div className="max-w-4xl mx-auto">
           {/* Back Button */}
           <Button
@@ -190,7 +224,7 @@ const  PropertyDetailPage = () => {
             onClick={() => navigate("/properties")}
             className="mb-6"
           >
-            ← Back to Properties
+            ← Back to Listings
           </Button>
 
           {/* Main Content Grid */}
@@ -198,11 +232,11 @@ const  PropertyDetailPage = () => {
             {/* Left Column - Image & Details */}
             <div className="lg:col-span-2">
               {/* Image */}
-              <div className="bg-white rounded-lg overflow-hidden shadow-md mb-6">
+              <ImageReveal className="bg-white rounded-lg shadow-md mb-6">
                 {property.image ? (
                   <img
                     src={property.image}
-                    alt={`${property.title} — ${property.location}`}
+                    alt={`${property.title}, ${property.location}`}
                     loading="eager"
                     width={800}
                     height={600}
@@ -213,12 +247,12 @@ const  PropertyDetailPage = () => {
                     <span className="text-slate-600">Image not available</span>
                   </div>
                 )}
-              </div>
+              </ImageReveal>
 
               {/* Property Info */}
-              <div className="bg-white rounded-lg shadow-md p-6 mb-6">
+              <Reveal><div className="bg-white rounded-lg shadow-md p-6 mb-6">
                 <div className="mb-4">
-                  <nav aria-label="Breadcrumb" className="mb-4 text-sm text-slate-500"><a href="/">Home</a> / <a href="/properties">Properties</a> / {property.location}</nav>
+                  <nav aria-label="Breadcrumb" className="mb-4 text-sm text-slate-500"><a href="/">Home</a> / <a href="/properties">Listings</a> / {property.location}</nav>
                   <Badge className="bg-blue-600 hover:bg-blue-700 text-white mb-3">
                     {property.status === "sold" ? "Sold" : property.listing_purpose === "rent" ? "For rent" : "For sale"} · {property.property_type.charAt(0).toUpperCase() + property.property_type.slice(1)}
                   </Badge>
@@ -240,7 +274,6 @@ const  PropertyDetailPage = () => {
                     {property.location}
                   </div>
                   {property.reference && <p className="text-sm text-slate-500">Reference: {property.reference}</p>}
-                  {property.source_url && <p className="mt-3 text-sm text-slate-500">Market listing from <a className="text-blue-700 underline" href={property.source_url} target="_blank" rel="noreferrer">{property.source_name || "original source"}</a>. Confirm current price and availability with the listing agent.</p>}
                   {property.image_disclaimer && <p className="mt-2 text-xs text-slate-500">{property.image_disclaimer}</p>}
                 </div>
 
@@ -266,43 +299,38 @@ const  PropertyDetailPage = () => {
                 <div className="bg-slate-50 rounded-md p-4">
                   <p className="text-sm text-slate-600 mb-2">Enquiries</p>
                   <p className="text-lg font-semibold text-slate-900">Numero Ventures Ltd.</p>
-                  {property.seller_phone && <p className="text-sm text-slate-600">Phone: {property.seller_phone}</p>}
+                  {contactNumbers?.call_phone && <p className="text-sm text-slate-600">Phone: {contactNumbers.call_phone}</p>}
                 </div>
-              </div>
+              </div></Reveal>
             </div>
 
             {/* Right Column - Contact CTA */}
             <div className="lg:col-span-1">
-              <div className="bg-white rounded-lg shadow-md p-6 sticky top-4">
-                {property.source_url ? (
-                  <>
-                    <h2 className="text-2xl font-bold text-slate-900 mb-4">View source listing</h2>
-                    <p className="text-slate-600 mb-6">This market listing is shown as a reference. Check the original listing for current availability and contact details.</p>
-                    <Button asChild size="lg" className="w-full">
-                      <a href={property.source_url} target="_blank" rel="noreferrer">Open original listing</a>
-                    </Button>
-                  </>
-                ) : property.is_demo ? (
+              <Reveal><div className="bg-white rounded-lg shadow-md p-6 sticky top-4">
+                {property.is_demo ? (
                   <>
                     <h2 className="text-2xl font-bold text-slate-900 mb-4">Sample listing</h2>
                     <p className="text-slate-600 mb-6">This listing is illustrative. Prices and property details are fictional and availability has not been verified.</p>
                     <Button asChild size="lg" className="w-full">
-                      <Link to="/contact">Ask about current listings</Link>
+                      <a href="/contact">Ask about current listings</a>
                     </Button>
                   </>
                 ) : (
                   <>
                     <h2 className="text-2xl font-bold text-slate-900 mb-4">Interested?</h2>
                     <p className="text-slate-600 mb-6">Contact Numero Ventures Ltd. to discuss this property.</p>
-                    <Button onClick={() => setOpen(true)} size="lg" className="w-full bg-green-600 hover:bg-green-700 text-white mb-3">
-                      Contact via WhatsApp
-                    </Button>
-                    <Button variant="outline" size="lg" className="w-full" onClick={() => {
-                      const whatsappLink = generateWhatsAppLink(formatPhoneForWhatsApp(property.seller_phone || ""), `Hi! I'm interested in "${property.title}". Can you provide more information?`);
-                      window.open(whatsappLink, "_blank");
-                    }}>
-                      Direct WhatsApp
-                    </Button>
+                    {formatPhoneForWhatsApp(contactNumbers?.whatsapp_phone) ? (
+                      <Button onClick={() => setOpen(true)} size="lg" className="w-full bg-green-600 hover:bg-green-700 text-white mb-3">
+                        Send Inquiry via WhatsApp
+                      </Button>
+                    ) : (
+                      <p className="mb-3 rounded-md bg-slate-50 p-3 text-sm text-slate-600">WhatsApp enquiries are being set up. Please use the call option.</p>
+                    )}
+                    {formatPhoneForWhatsApp(contactNumbers?.call_phone) && (
+                      <Button asChild variant="outline" size="lg" className="w-full">
+                        <a href={`tel:+${formatPhoneForWhatsApp(contactNumbers?.call_phone)}`}>Call Numero Ventures</a>
+                      </Button>
+                    )}
                   </>
                 )}
 
@@ -328,17 +356,19 @@ const  PropertyDetailPage = () => {
                     </p>
                   </div>
                 </div>
-              </div>
+              </div></Reveal>
             </div>
           </div>
         </div>
+        </main>
+        <Footer />
       </div>
 
       {/* Contact Modal */}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Send Inquiry to {property.seller_name}</DialogTitle>
+            <DialogTitle>Send Inquiry to Numero Ventures Ltd.</DialogTitle>
           </DialogHeader>
 
           <div className="space-y-4">

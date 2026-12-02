@@ -12,6 +12,8 @@ import {
   UserIcon,
   ArrowRightOnRectangleIcon,
   ChartBarIcon,
+  PhoneIcon,
+  UserGroupIcon,
 } from "@heroicons/react/24/outline";
 import { motion } from "framer-motion";
 import AdminTopProgress from "@/components/ui/AdminTopProgress";
@@ -29,12 +31,14 @@ const AdminLayout = () => {
   const navItems = [
     { href: "/staff", label: "Dashboard", icon: Squares2X2Icon },
     { href: "/staff/analytics", label: "Analytics", icon: CalendarDaysIcon },
-    { href: "/staff/properties", label: "Properties", icon: HomeIcon },
+    { href: "/staff/properties", label: "Listings", icon: HomeIcon },
     { href: "/staff/chats", label: "Chat Analytics", icon: ChartBarIcon },
     { href: "/staff/blogs", label: "Blog Posts", icon: DocumentTextIcon },
     { href: "/staff/submissions", label: "Submissions", icon: DocumentTextIcon },
     { href: "/staff/inquiries", label: "Leads", icon: ChatBubbleLeftRightIcon },
     { href: "/staff/profile", label: "Profile", icon: Cog6ToothIcon },
+    { href: "/staff/settings", label: "Contact Settings", icon: PhoneIcon },
+    { href: "/staff/team", label: "Team", icon: UserGroupIcon },
   ];
 
   const isActive = (href: string) => location.pathname === href;

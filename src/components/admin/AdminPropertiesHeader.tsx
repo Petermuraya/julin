@@ -17,8 +17,8 @@ export const AdminPropertiesHeader = ({
   return (
     <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
       <div>
-        <h1 className="text-2xl lg:text-3xl font-bold text-foreground">Properties</h1>
-        <p className="text-muted-foreground mt-1">Manage all properties in your portfolio</p>
+        <h1 className="text-2xl lg:text-3xl font-bold text-foreground">Listings</h1>
+        <p className="text-muted-foreground mt-1">Manage your sale and rental listings</p>
       </div>
       <div className="flex flex-wrap gap-3">
         <Button onClick={openAddDialog} className="bg-primary hover:bg-primary/90 inline-flex items-center gap-2">

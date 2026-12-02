@@ -14,6 +14,10 @@ export type PropertyForm = {
   bathrooms: string;
   seo_title: string;
   seo_description: string;
+  seo_slug: string;
+  canonical_url: string;
+  social_image: string;
+  listing_purpose: "sale" | "rent";
   noindex: boolean;
 };
 
@@ -49,6 +53,7 @@ export type Property = {
   canonical_url?: string | null;
   seo_title?: string | null;
   seo_description?: string | null;
+  social_image?: string | null;
   noindex?: boolean;
   source_url?: string | null;
   source_name?: string | null;

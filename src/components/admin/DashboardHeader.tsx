@@ -7,14 +7,14 @@ export default function DashboardHeader() {
     <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
       <div>
         <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Dashboard</h1>
-        <p className="text-muted-foreground mt-1">Quick overview — manage properties, submissions and leads</p>
+        <p className="text-muted-foreground mt-1">Quick overview: manage listings, submissions and leads</p>
       </div>
 
       <div className="flex gap-3 flex-wrap">
         <Button asChild className="bg-primary hover:bg-primary/90">
           <Link to="/staff/properties" className="inline-flex items-center gap-2">
             <HomeIcon className="h-5 w-5" />
-            <span>Properties</span>
+            <span>Listings</span>
           </Link>
         </Button>
 

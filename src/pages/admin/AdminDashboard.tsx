@@ -131,7 +131,7 @@ const AdminDashboard = () => {
 
         <Stagger>
           <RealtimeCharts />
-          <StatsGrid counts={counts} />
+          <StatsGrid counts={counts} loading={loading} />
         </Stagger>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

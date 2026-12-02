@@ -1,4 +1,4 @@
-# Numero Ventures Ltd. — Property Sales & CRM
+# Numero Ventures Ltd.: Property Sales & CRM
 
 A real estate marketing and sales platform built with React, Vite, Hono, and SQLite.
 

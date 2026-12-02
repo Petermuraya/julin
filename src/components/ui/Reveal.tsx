@@ -1,18 +1,27 @@
 import { PropsWithChildren, useRef } from "react";
-import { motion, useInView } from "framer-motion";
+import { motion, useInView, useReducedMotion } from "framer-motion";
+import { revealVariants } from "@/lib/motion";
 
-type RevealProps = PropsWithChildren<{ className?: string; delay?: number }>;
+type RevealProps = PropsWithChildren<{
+  className?: string;
+  delay?: number;
+  direction?: "fade" | "up" | "down" | "left" | "right" | "scale" | "image";
+  once?: boolean;
+}>;
 
-export default function Reveal({ children, className = "", delay = 0 }: RevealProps) {
+export default function Reveal({ children, className = "", delay = 0, direction = "up", once = true }: RevealProps) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const inView = useInView(ref, { once: true, margin: "-80px" });
+  const inView = useInView(ref, { once, margin: "-64px" });
+  const reducedMotion = useReducedMotion();
+  const variants = revealVariants[direction];
 
   return (
     <motion.div
       ref={ref}
-      initial={{ opacity: 0, y: 18 }}
-      animate={inView ? { opacity: 1, y: 0 } : {}}
-      transition={{ duration: 0.6, delay }}
+      variants={variants}
+      initial={reducedMotion ? false : "hidden"}
+      animate={reducedMotion || inView ? "visible" : "hidden"}
+      transition={{ delay, duration: reducedMotion ? 0 : undefined }}
       className={className}
     >
       {children}

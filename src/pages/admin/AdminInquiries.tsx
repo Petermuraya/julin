@@ -260,7 +260,7 @@ const AdminInquiries = () => {
                     </td>
                     <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-300">{i.source || "Website enquiry"}</td>
                     <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-400">
-                      {i.created_at ? new Date(i.created_at).toLocaleDateString() : "—"}
+                      {i.created_at ? new Date(i.created_at).toLocaleDateString() : "Not provided"}
                     </td>
                   </tr>
                 ))}

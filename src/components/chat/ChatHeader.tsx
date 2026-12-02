@@ -18,7 +18,7 @@ const ChatHeader: React.FC<Props> = ({ userRole, userInfo }) => {
         </div>
         <div className="flex-1">
           <h1 className="text-xl font-bold text-foreground flex items-center gap-2">
-            Mary — AI Property Assistant
+            Mary, the AI Property Assistant
             {isAdmin && (
               <span className="inline-flex items-center gap-1 text-xs font-medium bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
                 <Sparkles className="h-3 w-3" /> Admin

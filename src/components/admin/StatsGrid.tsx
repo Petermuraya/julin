@@ -2,12 +2,14 @@ import { Home, Clock, MessageSquare, CheckCircle, ArrowRight } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { Badge } from "../ui/badge";
 import { Link } from "react-router-dom";
+import AnimatedCounter from "@/components/ui/AnimatedCounter";
 
 type StatsGridProps = {
   counts: { properties: number; submissions: number; inquiries: number; verified: number };
+  loading?: boolean;
 };
 
-export default function StatsGrid({ counts }: StatsGridProps) {
+export default function StatsGrid({ counts, loading = false }: StatsGridProps) {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       {/* Properties */}
@@ -15,10 +17,10 @@ export default function StatsGrid({ counts }: StatsGridProps) {
         <div className="flex items-start justify-between">
           <div className="flex-1">
             <p className="text-sm font-medium text-slate-600 dark:text-slate-400">Total Properties</p>
-            <p className="text-3xl font-bold text-slate-900 dark:text-white mt-2">{counts.properties}</p>
+            <p className="text-3xl font-bold text-slate-900 dark:text-white mt-2">{loading ? "—" : <AnimatedCounter value={counts.properties} />}</p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-3">
               <span className="inline-block bg-green-50 dark:bg-green-950 text-green-700 dark:text-green-400 px-2 py-1 rounded">
-                {counts.verified} verified
+                {loading ? "—" : <AnimatedCounter value={counts.verified} />} verified
               </span>
             </p>
           </div>
@@ -33,7 +35,7 @@ export default function StatsGrid({ counts }: StatsGridProps) {
         <div className="flex items-start justify-between">
           <div className="flex-1">
             <p className="text-sm font-medium text-muted-foreground">Pending Submissions</p>
-            <p className="text-3xl font-bold text-foreground mt-2">{counts.submissions}</p>
+            <p className="text-3xl font-bold text-foreground mt-2">{loading ? "—" : <AnimatedCounter value={counts.submissions} />}</p>
             <Button asChild size="sm" variant="ghost" className="mt-3 h-auto p-0 text-xs text-primary">
               <Link to="/staff/submissions" className="inline-flex items-center gap-1">
                 Review submissions <ArrowRight size={14} />
@@ -51,7 +53,7 @@ export default function StatsGrid({ counts }: StatsGridProps) {
         <div className="flex items-start justify-between">
           <div className="flex-1">
             <p className="text-sm font-medium text-muted-foreground">Buyer Inquiries</p>
-            <p className="text-3xl font-bold text-foreground mt-2">{counts.inquiries}</p>
+            <p className="text-3xl font-bold text-foreground mt-2">{loading ? "—" : <AnimatedCounter value={counts.inquiries} />}</p>
             <Button asChild size="sm" variant="ghost" className="mt-3 h-auto p-0 text-xs text-primary">
               <Link to="/staff/inquiries" className="inline-flex items-center gap-1">
                 View leads <ArrowRight size={14} />

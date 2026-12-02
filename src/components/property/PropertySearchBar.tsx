@@ -2,7 +2,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { Search, SlidersHorizontal, X, Home, Tag, Building2, MapPin, KeyRound } from "lucide-react";
 import { PropertyFilters, PROPERTY_TYPES, SORT_OPTIONS } from "./PropertyFilters";
 
 interface PropertySearchBarProps {
@@ -10,6 +10,8 @@ interface PropertySearchBarProps {
   setQuery: (value: string) => void;
   type: string | undefined;
   setType: (value: string | undefined) => void;
+  purpose: string;
+  setPurpose: (value: string) => void;
   minPrice: string;
   setMinPrice: (value: string) => void;
   maxPrice: string;
@@ -29,6 +31,8 @@ export const PropertySearchBar = ({
   setQuery,
   type,
   setType,
+  purpose,
+  setPurpose,
   minPrice,
   setMinPrice,
   maxPrice,
@@ -44,14 +48,27 @@ export const PropertySearchBar = ({
 }: PropertySearchBarProps) => {
   return (
     <div className="space-y-4">
+      <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:justify-end">
+        {[
+          { label: "All Listings", icon: Home, active: !purpose && !type, onClick: () => { setPurpose(""); setType(undefined); } },
+          { label: "For Rent", icon: KeyRound, active: purpose === "rent", onClick: () => { setPurpose("rent"); setType(undefined); } },
+          { label: "For Sale", icon: Tag, active: purpose === "sale", onClick: () => { setPurpose("sale"); setType(undefined); } },
+          { label: "Commercial", icon: Building2, active: type === "commercial", onClick: () => { setPurpose(""); setType("commercial"); } },
+          { label: "Land", icon: MapPin, active: type === "land", onClick: () => { setPurpose(""); setType("land"); } },
+        ].map(({ label, icon: Icon, active, onClick }) => (
+          <Button key={label} type="button" onClick={onClick} variant="outline" className={`h-10 shrink-0 rounded-full border-0 px-5 shadow-sm transition-all ${active ? "bg-[#c8102e] text-white hover:bg-[#a90e27] hover:text-white" : "bg-white text-[#13244a] hover:bg-[#edf1fa]"}`}>
+            <Icon className="mr-2 h-4 w-4" />{label}
+          </Button>
+        ))}
+      </div>
       {/* Search Bar */}
-      <div className="relative max-w-2xl mx-auto">
+      <div className="relative mx-auto max-w-3xl rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
         <Input
-          placeholder="Search properties by title, location, or features..."
+          placeholder="Search listings by title, location, or features..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="pl-12 pr-4 py-3 text-lg"
+          className="h-12 border-0 pl-12 pr-4 text-base shadow-none focus-visible:ring-0"
         />
       </div>
 

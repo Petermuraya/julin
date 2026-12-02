@@ -4,6 +4,24 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --motion-ease-premium: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-duration-micro: 180ms;
+  --motion-duration-control: 220ms;
+  --motion-duration-card: 300ms;
+  --motion-duration-reveal: 480ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:focus-within { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation: none !important;
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+  button:active, [role="button"]:active, .motion-card:hover, .group:hover img { transform: none !important; }
+}
+
 @layer base {
   :root {
     --background: 210 40% 98%;

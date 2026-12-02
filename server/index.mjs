@@ -69,13 +69,13 @@ if (process.env.NODE_ENV !== 'production' && !existsSync(seedFile) && db.prepare
 }
 
 const allowedTables = new Set([
-  'properties', 'buyer_inquiries', 'property_submissions', 'contact_submissions', 'site_visits',
+  'properties', 'site_settings', 'buyer_inquiries', 'property_submissions', 'contact_submissions', 'site_visits',
   'lead_activities', 'blogs', 'profiles', 'user_roles', 'page_views', 'chat_conversations', 'chat_messages',
 ]);
-const publicReadable = new Set(['properties', 'blogs']);
+const publicReadable = new Set(['properties', 'blogs', 'site_settings']);
 const publicInsert = new Set(['buyer_inquiries', 'property_submissions', 'contact_submissions', 'site_visits', 'page_views', 'chat_conversations', 'chat_messages']);
 const staffRoles = new Set(['admin','sales_agent','sales_manager','marketing_manager','listing_manager','content_manager']);
-const adminOnly = new Set(['property_submissions','blogs','profiles','user_roles','page_views','chat_conversations','chat_messages']);
+const adminOnly = new Set(['site_settings','property_submissions','blogs','profiles','user_roles','page_views','chat_conversations','chat_messages']);
 const app = new Hono();
 const listeners = new Set();
 const broadcast = (table, event, record = null) => {
@@ -109,6 +109,12 @@ const slugify = (value) => String(value || '').normalize('NFKD').toLowerCase()
   .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-')
   .replace(/^-|-$/g, '').slice(0, 72).replace(/-$/g, '');
 const propertySlug = (record) => record.seo_slug || `${slugify(`${record.title}-${record.location}`)}-${String(record.id).replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase()}`;
+function propertyCanonical(record) {
+  const fallback = `${publicSiteUrl}/property/${propertySlug(record)}`;
+  if (!record.canonical_url) return fallback;
+  try { const candidate = new URL(record.canonical_url, publicSiteUrl); return candidate.origin === new URL(publicSiteUrl).origin ? candidate.href : fallback; }
+  catch { return fallback; }
+}
 const xmlEscape = (value) => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
 
 app.get('/api/public/properties/:slug', (c) => {
@@ -119,34 +125,42 @@ app.get('/api/public/properties/:slug', (c) => {
   return c.json({ data: record, canonical_slug: propertySlug(record) }, 200, { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' });
 });
 
+const sitemapPaths = {
+  pages: ['/', '/about', '/contact', '/properties', '/buyers', '/property-sellers', '/investors', '/property-developers', '/diaspora-investors', '/property-guides', '/frequently-asked-questions', '/blogs'],
+  services: ['/our-services', '/services/property-sales-marketing', '/services/property-marketing', '/services/property-selling', '/services/property-appraisal', '/services/investment-consultancy', '/services/property-acquisition', '/services/buyer-advisory', '/services/developer-marketing'],
+  guides: ['/property-guides/buying-land-in-kenya', '/property-guides/verify-title-deed-kenya', '/property-guides/official-land-search-kenya'],
+};
+const availableProperties = () => recordGet.all('properties').map(decodeRow).filter((row) => row.status === 'available' && !row.noindex && !row.is_demo);
+const publishedBlogs = () => recordGet.all('blogs').map(decodeRow).filter((row) => row.published === true && !row.noindex && row.slug);
+function urlset(entries) {
+  const body = entries.map(({ loc, lastmod, images = [] }) => `  <url><loc>${xmlEscape(loc)}</loc>${lastmod ? `<lastmod>${xmlEscape(new Date(lastmod).toISOString())}</lastmod>` : ''}${images.map((image) => `<image:image><image:loc>${xmlEscape(new URL(image, publicSiteUrl).href)}</image:loc></image:image>`).join('')}</url>`).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${body}\n</urlset>`;
+}
+function sendXml(c, xml) { c.header('Content-Type', 'application/xml; charset=utf-8'); c.header('Cache-Control', 'public, max-age=300'); return c.body(xml); }
 app.get('/sitemap.xml', (c) => {
-  const staticPaths = ['/', '/about', '/contact', '/properties', '/our-services', '/services/property-sales-marketing', '/services/property-marketing', '/services/property-selling', '/services/property-appraisal', '/services/investment-consultancy', '/services/property-acquisition', '/services/buyer-advisory', '/services/developer-marketing', '/buyers', '/property-sellers', '/investors', '/property-developers', '/diaspora-investors', '/property-guides', '/property-guides/buying-land-in-kenya', '/property-guides/verify-title-deed-kenya', '/property-guides/official-land-search-kenya', '/frequently-asked-questions', '/blogs'];
-  const entries = staticPaths.map((path) => ({ loc: `${publicSiteUrl}${path}`, lastmod: null }));
-  const propertyRows = recordGet.all('properties').map(decodeRow).filter((row) => row.status === 'available' && !row.noindex && !row.is_demo);
-  const propertyTypes = new Set(propertyRows.map((row) => row.property_type));
-  for (const [path, types] of Object.entries({ land: ['land','plot'], apartments: ['apartment'], houses: ['house'], commercial: ['commercial'] })) {
-    if (types.some((type) => propertyTypes.has(type))) entries.push({ loc: `${publicSiteUrl}/properties/${path}`, lastmod: null });
-  }
-  for (const row of propertyRows) entries.push({ loc: `${publicSiteUrl}/property/${propertySlug(row)}`, lastmod: row.updated_at || row.created_at });
-  const actualLocations = new Map();
-  for (const row of propertyRows) {
-    const label = String(row.county || row.location || '').trim();
-    const slug = slugify(label);
-    if (label && slug) actualLocations.set(slug, label);
-  }
-  for (const slug of actualLocations.keys()) entries.push({ loc: `${publicSiteUrl}/locations/${slug}`, lastmod: null });
-  const blogRows = recordGet.all('blogs').map(decodeRow).filter((row) => row.published === true && !row.noindex && row.slug);
-  for (const row of blogRows) entries.push({ loc: `${publicSiteUrl}/blog/${encodeURIComponent(row.slug)}`, lastmod: row.updated_at || row.published_at });
-  const body = entries.map(({ loc, lastmod }) => `  <url><loc>${xmlEscape(loc)}</loc>${lastmod ? `<lastmod>${xmlEscape(new Date(lastmod).toISOString())}</lastmod>` : ''}</url>`).join('\n');
-  c.header('Content-Type', 'application/xml; charset=utf-8');
-  c.header('Cache-Control', 'public, max-age=300');
-  return c.body(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>`);
+  const maps = ['pages', 'services', 'guides', 'categories', 'properties', 'vehicles', 'blogs'];
+  const body = maps.map((name) => `<sitemap><loc>${xmlEscape(`${publicSiteUrl}/sitemap-${name}.xml`)}</loc></sitemap>`).join('');
+  return sendXml(c, `<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${body}</sitemapindex>`);
 });
+app.get('/sitemap-pages.xml', (c) => sendXml(c, urlset(sitemapPaths.pages.map((path) => ({ loc: `${publicSiteUrl}${path}` })))));
+app.get('/sitemap-services.xml', (c) => sendXml(c, urlset(sitemapPaths.services.map((path) => ({ loc: `${publicSiteUrl}${path}` })))));
+app.get('/sitemap-guides.xml', (c) => sendXml(c, urlset(sitemapPaths.guides.map((path) => ({ loc: `${publicSiteUrl}${path}` })))));
+app.get('/sitemap-categories.xml', (c) => {
+  const rows = availableProperties();
+  const definitions = { land: ['land', 'plot'], apartments: ['apartment'], houses: ['house'], commercial: ['commercial'] };
+  const entries = Object.entries(definitions).filter(([, types]) => rows.some((row) => types.includes(row.property_type))).map(([category]) => ({ loc: `${publicSiteUrl}/properties/${category}` }));
+  const locations = new Set(rows.map((row) => slugify(String(row.county || row.location || '').trim())).filter(Boolean));
+  for (const location of locations) entries.push({ loc: `${publicSiteUrl}/locations/${location}` });
+  return sendXml(c, urlset(entries));
+});
+app.get('/sitemap-properties.xml', (c) => sendXml(c, urlset(availableProperties().map((row) => ({ loc: propertyCanonical(row), lastmod: row.updated_at || row.created_at, images: row.images || (row.image_url ? [row.image_url] : []) })))));
+app.get('/sitemap-vehicles.xml', (c) => sendXml(c, urlset([])));
+app.get('/sitemap-blogs.xml', (c) => sendXml(c, urlset(publishedBlogs().map((row) => ({ loc: `${publicSiteUrl}/blog/${encodeURIComponent(row.slug)}`, lastmod: row.updated_at || row.published_at, images: row.featured_image ? [row.featured_image] : [] })))));
 
 app.get('/robots.txt', (c) => {
   c.header('Content-Type', 'text/plain; charset=utf-8');
   c.header('Cache-Control', 'public, max-age=3600');
-  return c.body(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /search\nDisallow: /*?sort=\nDisallow: /*?page=\n\nSitemap: ${publicSiteUrl}/sitemap.xml\n`);
+  return c.body(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /staff\nDisallow: /admin\n\nSitemap: ${publicSiteUrl}/sitemap.xml\n`);
 });
 
 const loginAttempts = new Map();
@@ -220,7 +234,7 @@ function access(table, method, user, body) {
       if (user.role === 'sales_agent' && table === 'buyer_inquiries') return null;
       return null;
     }
-    if (!publicReadable.has(table) || (table !== 'properties' && table !== 'blogs')) return 'Authentication required.';
+    if (!publicReadable.has(table)) return 'Authentication required.';
     return null;
   }
   if (method === 'POST' && publicInsert.has(table) && !user) return null;
@@ -233,6 +247,7 @@ function canSee(table, record, user) {
   if (!user) {
     if (table === 'properties') return record.status === 'available' && !record.is_demo;
     if (table === 'blogs') return record.published === true;
+    if (table === 'site_settings') return ['contact_numbers', 'team_members'].includes(record.id);
     if (table === 'chat_conversations') return true;
     return false;
   }
@@ -241,7 +256,7 @@ function canSee(table, record, user) {
     const lead = db.prepare('SELECT payload FROM records WHERE table_name=? AND id=?').get('buyer_inquiries', record.inquiry_id);
     return lead ? JSON.parse(lead.payload).assigned_to === user.id : false;
   }
-  if (user.role !== 'admin' && table !== 'buyer_inquiries' && table !== 'lead_activities' && table !== 'properties') return false;
+  if (user.role !== 'admin' && table !== 'buyer_inquiries' && table !== 'lead_activities' && table !== 'properties' && table !== 'site_settings') return false;
   return true;
 }
 const recordGet = db.prepare('SELECT id,payload,created_at,updated_at FROM records WHERE table_name=?');
@@ -426,15 +441,16 @@ app.get('/property/:slug', (c) => {
   const rows = recordGet.all('properties').map(decodeRow);
   const property = rows.find((row) => row.id === requested || propertySlug(row) === requested);
   if (!property || property.is_demo || !['available', 'sold'].includes(property.status)) return c.notFound();
-  const canonical = `${publicSiteUrl}/property/${propertySlug(property)}`;
+  const canonical = propertyCanonical(property);
   if (requested !== propertySlug(property)) return c.redirect(canonical, 301);
   const priceText = property.price ? `KES ${Number(property.price).toLocaleString('en-KE')}` : 'Price on request';
-  const title = property.seo_title || `${property.title} in ${property.location} | Numero Ventures Ltd.`;
-  const description = String(property.seo_description || `${property.title} in ${property.location}. View the property details and contact Numero Ventures Ltd. to ask about this listing.`).slice(0, 160);
-  const image = property.images?.[0] || property.image_url;
+  const purpose = property.listing_purpose === 'rent' ? 'for Rent' : 'for Sale';
+  const title = property.seo_title || `${property.title} ${purpose} in ${property.location} | Numero Ventures Ltd.`;
+  const description = String(property.seo_description || `${property.title} ${purpose.toLowerCase()} in ${property.location}, Kenya. View price, features and photos, then contact Numero Ventures Ltd. to enquire.`).slice(0, 160);
+  const image = property.social_image || property.images?.[0] || property.image_url;
   const schemaType = property.property_type === 'apartment' ? 'Apartment' : property.property_type === 'house' ? 'House' : 'Place';
   const schema = { '@context': 'https://schema.org', '@type': schemaType, name: property.title, description: property.description || description, url: canonical, ...(image ? { image: property.images || [image] } : {}), address: { '@type': 'PostalAddress', addressLocality: property.location, addressCountry: 'KE' }, provider: { '@type': 'Organization', name: 'Numero Ventures Ltd.', url: publicSiteUrl }, ...(property.price && !property.is_demo ? { offers: { '@type': 'Offer', price: property.price, priceCurrency: 'KES', availability: property.status === 'sold' ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock', url: canonical } } : {}) };
-  const markup = `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/properties">Properties</a> / ${escapeHtml(property.location)}</nav><article><h1>${escapeHtml(property.title)}</h1><p>${escapeHtml(property.location)} · ${escapeHtml(property.property_type || 'Property')} · ${escapeHtml(property.status)}</p><p><strong>${escapeHtml(priceText)}</strong></p>${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(property.title)} — ${escapeHtml(property.location)}" width="1200" height="800">` : ''}<p>${escapeHtml(property.description || description)}</p>${property.size ? `<p>Size: ${escapeHtml(property.size)}</p>` : ''}${property.bedrooms ? `<p>Bedrooms: ${escapeHtml(property.bedrooms)}</p>` : ''}${property.bathrooms ? `<p>Bathrooms: ${escapeHtml(property.bathrooms)}</p>` : ''}<p><a href="/contact">Contact Numero Ventures Ltd. about this property</a></p></article></main>`;
+  const markup = `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/properties">Listings</a> / ${escapeHtml(property.location)}</nav><article><h1>${escapeHtml(property.title)}</h1><p>${escapeHtml(property.location)} · ${escapeHtml(property.property_type || 'Property')} · ${escapeHtml(property.status)}</p><p><strong>${escapeHtml(priceText)}</strong></p>${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(property.title)}, ${escapeHtml(property.location)}" width="1200" height="800">` : ''}<p>${escapeHtml(property.description || description)}</p>${property.size ? `<p>Size: ${escapeHtml(property.size)}</p>` : ''}${property.bedrooms ? `<p>Bedrooms: ${escapeHtml(property.bedrooms)}</p>` : ''}${property.bathrooms ? `<p>Bathrooms: ${escapeHtml(property.bathrooms)}</p>` : ''}<p><a href="/contact">Contact Numero Ventures Ltd. about this property</a></p></article></main>`;
   const indexPath = join(root, '../dist/index.html');
   if (!existsSync(indexPath)) return c.text('Built website not found. Run npm run build to prepare the production frontend.', 503);
   let html = withSeoHead(readFileSync(indexPath, 'utf8'), { title, description, canonical, image, noindex: !!property.noindex || !!property.is_demo || property.status !== 'available', schema });
@@ -477,7 +493,7 @@ app.get('/properties/:category', (c) => {
   const canonical = `${publicSiteUrl}${path}`;
   const title = `${definition.title} | Numero Ventures Ltd.`;
   const description = `Browse current ${definition.title.toLowerCase()} listings from Numero Ventures Ltd. Confirm availability, pricing and details with the team.`;
-  const markup = `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/properties">Properties</a> / ${escapeHtml(definition.title)}</nav><h1>${escapeHtml(definition.title)}</h1><p>${escapeHtml(description)}</p>${rows.length ? `<ul>${rows.map((row) => `<li><a href="/property/${encodeURIComponent(propertySlug(row))}">${escapeHtml(row.title)} — ${escapeHtml(row.location)}${row.price ? ` — KES ${escapeHtml(Number(row.price).toLocaleString('en-KE'))}` : ''}</a></li>`).join('')}</ul>` : '<p>There are no current listings in this collection.</p>'}<p><a href="/contact">Contact Numero Ventures Ltd.</a></p></main>`;
+  const markup = `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/properties">Listings</a> / ${escapeHtml(definition.title)}</nav><h1>${escapeHtml(definition.title)}</h1><p>${escapeHtml(description)}</p>${rows.length ? `<ul>${rows.map((row) => `<li><a href="/property/${encodeURIComponent(propertySlug(row))}">${escapeHtml(row.title)}, ${escapeHtml(row.location)}${row.price ? `, KES ${escapeHtml(Number(row.price).toLocaleString('en-KE'))}` : ''}</a></li>`).join('')}</ul>` : '<p>There are no current listings in this collection.</p>'}<p><a href="/contact">Contact Numero Ventures Ltd.</a></p></main>`;
   const schema = rows.length ? { '@context': 'https://schema.org', '@type': 'CollectionPage', name: definition.title, description, url: canonical, mainEntity: { '@type': 'ItemList', numberOfItems: rows.length, itemListElement: rows.map((row, index) => ({ '@type': 'ListItem', position: index + 1, url: `${publicSiteUrl}/property/${propertySlug(row)}`, name: row.title })) } } : undefined;
   const indexPath = join(root, '../dist/index.html');
   if (!existsSync(indexPath)) return c.text('Built website not found. Run npm run build to prepare the production frontend.', 503);
@@ -493,7 +509,7 @@ app.get('/locations/:location', (c) => {
   const canonical = `${publicSiteUrl}${path}`;
   const title = `Property in ${label}, Kenya | Numero Ventures Ltd.`;
   const description = `Browse current property listings in ${label}, Kenya. Review available inventory and confirm details with Numero Ventures Ltd.`;
-  const markup = `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/properties">Properties</a> / ${escapeHtml(label)}</nav><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p><ul>${rows.map((row) => `<li><a href="/property/${encodeURIComponent(propertySlug(row))}">${escapeHtml(row.title)} — ${escapeHtml(row.location)}${row.price ? ` — KES ${escapeHtml(Number(row.price).toLocaleString('en-KE'))}` : ''}</a></li>`).join('')}</ul><p><a href="/property-guides/buying-land-in-kenya">Read the land buying guide</a> · <a href="/contact">Ask about a listing</a></p></main>`;
+  const markup = `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/properties">Properties</a> / ${escapeHtml(label)}</nav><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p><ul>${rows.map((row) => `<li><a href="/property/${encodeURIComponent(propertySlug(row))}">${escapeHtml(row.title)}, ${escapeHtml(row.location)}${row.price ? `, KES ${escapeHtml(Number(row.price).toLocaleString('en-KE'))}` : ''}</a></li>`).join('')}</ul><p><a href="/property-guides/buying-land-in-kenya">Read the land buying guide</a> · <a href="/contact">Ask about a listing</a></p></main>`;
   const schema = { '@context': 'https://schema.org', '@type': 'CollectionPage', name: title, description, url: canonical };
   const indexPath = join(root, '../dist/index.html');
   if (!existsSync(indexPath)) return c.text('Built website not found. Run npm run build to prepare the production frontend.', 503);

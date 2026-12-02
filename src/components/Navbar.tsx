@@ -21,7 +21,7 @@ interface NavItem {
 // Navigation Data
 const NAV_LINKS: NavItem[] = [
   { label: "Home", to: "/", icon: Home, ariaLabel: "Go to homepage" },
-  { label: "Properties", to: "/properties", icon: Building2, ariaLabel: "Browse properties", sectionId: "featured-properties" },
+  { label: "Listings", to: "/properties", icon: Building2, ariaLabel: "Browse listings", sectionId: "featured-properties" },
   { label: "Blog", to: "/blogs", icon: BookOpen, ariaLabel: "Read our blog", sectionId: "latest-posts" },
   { label: "About", to: "/about", icon: Info, ariaLabel: "Learn about us", sectionId: "our-story" },
   { label: "Contact", to: "/contact", icon: Phone, ariaLabel: "Contact us", sectionId: "contact-form" },
@@ -416,7 +416,7 @@ const ScrollIndicator = ({ progress, readingTime }: ScrollIndicatorProps) => {
       aria-label={`Scroll progress`}
       aria-valuetext={
         readingTime && readingTime > 0
-          ? `${Math.round(safeProgress)}% — ${remainingTime ?? ''} remaining`
+          ? `${Math.round(safeProgress)}% (${remainingTime ?? ''} remaining)`
           : `${Math.round(safeProgress)}%`
       }
     >

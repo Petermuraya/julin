@@ -77,7 +77,7 @@ const AdminLogin = () => {
         return;
       }
 
-      // No session found — likely requires email confirmation or other action.
+      // No session found. Email confirmation or another action may be required.
       toast({ title: "Check your email", description: "Sign-in did not create a session. Check your email for a confirmation link or complete any required steps.", variant: 'destructive' });
     } catch (err: unknown) {
       console.error("Auth error:", err);
@@ -110,7 +110,7 @@ const AdminLogin = () => {
               <Lock className="w-8 h-8 text-[#b51220]" />
             </div>
             <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Admin Login</h2>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">Sign in to manage properties</p>
+            <p className="text-slate-600 dark:text-slate-400 mt-1">Sign in to manage listings</p>
           </div>
 
           <form onSubmit={handleAuth} className="space-y-4">

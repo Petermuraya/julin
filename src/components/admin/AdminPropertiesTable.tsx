@@ -55,12 +55,12 @@ export const AdminPropertiesTable = ({
       {loading ? (
         <div className="p-8 text-center">
           <div className="animate-spin inline-block w-8 h-8 border-4 border-muted border-t-primary rounded-full"></div>
-          <p className="mt-2 text-muted-foreground">Loading properties...</p>
+          <p className="mt-2 text-muted-foreground">Loading listings...</p>
         </div>
       ) : filteredProperties.length === 0 ? (
         <div className="p-8 text-center">
           <p className="text-muted-foreground text-lg">
-            No properties found matching your filters
+            No listings found matching your filters
           </p>
         </div>
       ) : (
@@ -132,7 +132,7 @@ export const AdminPropertiesTable = ({
                       </div>
                     </div>
                   </td>
-                  <td className="px-6 py-4 text-muted-foreground hidden md:table-cell">{p.location || "—"}</td>
+                  <td className="px-6 py-4 text-muted-foreground hidden md:table-cell">{p.location || "Not provided"}</td>
                   <td className="px-6 py-4 font-medium text-foreground hidden lg:table-cell">
                     KES {Number(p.price || 0).toLocaleString()}
                   </td>
