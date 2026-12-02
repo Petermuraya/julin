@@ -1,41 +1,59 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 import { toast } from "@/components/ui/use-toast";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { MessageCircle, Phone, Search, Mail } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Phone, Search } from "lucide-react";
 
 type Inquiry = {
   id: string;
   buyer_name: string;
   buyer_phone: string;
+  buyer_email?: string | null;
   property_id?: string | null;
   message?: string | null;
   lead_status?: "hot" | "warm" | "cold" | null;
+  stage?: string | null;
+  source?: string | null;
+  priority?: string | null;
+  next_follow_up?: string | null;
+  notes?: string | null;
+  assigned_to?: string | null;
   created_at?: string | null;
 };
+
+type StaffMember = { user_id: string; full_name: string | null };
 
 import Reveal from "@/components/ui/Reveal";
 
 const AdminInquiries = () => {
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
+  const [staff, setStaff] = useState<StaffMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [stageFilter, setStageFilter] = useState("all");
+  const [showCreate, setShowCreate] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [newLead, setNewLead] = useState({ name: "", phone: "", email: "", message: "", source: "Phone call" });
+  const stages = ["New", "Contacted", "Qualified", "Viewing Scheduled", "Offer / Negotiation", "Closed Won", "Closed Lost", "On Hold", "Unresponsive", "Not Qualified"];
 
-  const filteredInquiries = inquiries.filter((i) =>
-    i.buyer_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    i.buyer_phone.includes(searchQuery) ||
-    (i.message || "").toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredInquiries = inquiries.filter((i) => {
+    const matchesSearch = `${i.buyer_name} ${i.buyer_phone} ${i.buyer_email || ""} ${i.message || ""}`.toLowerCase().includes(searchQuery.toLowerCase());
+    return matchesSearch && (stageFilter === "all" || (i.stage || "New") === stageFilter);
+  });
 
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      const { data, error } = await supabase.from("buyer_inquiries").select("*").order("created_at", { ascending: false });
+      const [leadsResult, staffResult] = await Promise.all([
+        backend.from("buyer_inquiries").select("*").is("archived_at", null).order("created_at", { ascending: false }),
+        backend.from("profiles").select("user_id,full_name").order("full_name"),
+      ]);
+      const { data, error } = leadsResult;
       if (error) console.error(error);
       setInquiries((data || []) as Inquiry[]);
+      if (!staffResult.error) setStaff(staffResult.data || []);
       setLoading(false);
     };
     load();
@@ -43,8 +61,10 @@ const AdminInquiries = () => {
 
   const updateLead = async (id: string, status: "hot" | "warm" | "cold") => {
     try {
-      await supabase.from("buyer_inquiries").update({ lead_status: status }).eq("id", id);
+      const { error } = await backend.from("buyer_inquiries").update({ lead_status: status }).eq("id", id);
+      if (error) throw error;
       setInquiries((q) => q.map((x) => (x.id === id ? { ...x, lead_status: status } : x)));
+      toast({ title: "Priority updated", description: `Lead marked ${status}.` });
     } catch (err: unknown) {
       console.error(err);
       const message = err instanceof Error ? err.message : String(err);
@@ -52,24 +72,85 @@ const AdminInquiries = () => {
     }
   };
 
+  const updateStage = async (lead: Inquiry, stage: string) => {
+    const previousStage = lead.stage || "New";
+    const { error } = await backend.from("buyer_inquiries").update({ stage }).eq("id", lead.id);
+    if (error) {
+      toast({ title: "Could not update stage", description: error.message, variant: "destructive" });
+      return;
+    }
+    setInquiries((rows) => rows.map((row) => row.id === lead.id ? { ...row, stage } : row));
+    const { error: activityError } = await backend.from("lead_activities").insert({ inquiry_id: lead.id, activity_type: "stage_changed", summary: `Stage changed from ${previousStage} to ${stage}` });
+    if (activityError) console.warn("Lead stage saved, but its activity could not be recorded", activityError);
+  };
+
+  const assignLead = async (lead: Inquiry, value: string) => {
+    const assignedTo = value === "unassigned" ? null : value;
+    const { error } = await backend.from("buyer_inquiries").update({ assigned_to: assignedTo }).eq("id", lead.id);
+    if (error) {
+      toast({ title: "Assignment failed", description: error.message, variant: "destructive" });
+      return;
+    }
+    setInquiries((rows) => rows.map((row) => row.id === lead.id ? { ...row, assigned_to: assignedTo } : row));
+    const assignee = staff.find((person) => person.user_id === assignedTo)?.full_name || "Unassigned";
+    const { error: activityError } = await backend.from("lead_activities").insert({ inquiry_id: lead.id, activity_type: "assignment", summary: `Lead assigned to ${assignee}` });
+    if (activityError) console.warn("Lead assignment saved, but its activity could not be recorded", activityError);
+  };
+
+  const createLead = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setCreating(true);
+    const { data, error } = await backend.from("buyer_inquiries").insert({
+      buyer_name: newLead.name.trim(),
+      buyer_phone: newLead.phone.trim(),
+      buyer_email: newLead.email.trim() || null,
+      message: newLead.message.trim() || null,
+      property_id: null,
+      stage: "New",
+      source: newLead.source,
+    }).select().single();
+    setCreating(false);
+    if (error) {
+      toast({ title: "Could not create lead", description: error.message, variant: "destructive" });
+      return;
+    }
+    setInquiries((rows) => [data as Inquiry, ...rows]);
+    setNewLead({ name: "", phone: "", email: "", message: "", source: "Phone call" });
+    setShowCreate(false);
+    toast({ title: "Lead created", description: "The enquiry was added to the New stage." });
+  };
+
   return (
     <Reveal>
       <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Buyer Inquiries</h1>
-        <p className="text-slate-600 dark:text-slate-400 mt-1">Track and manage buyer leads</p>
+        <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Leads</h1>
+        <p className="text-slate-600 dark:text-slate-400 mt-1">Manage enquiries through the sales pipeline and prioritize follow-up.</p>
       </div>
 
+      <div className="flex justify-end"><Button onClick={() => setShowCreate((shown) => !shown)}>{showCreate ? "Cancel" : "Add lead"}</Button></div>
+      {showCreate && <form onSubmit={createLead} className="grid gap-3 rounded-lg border bg-white p-5 shadow-sm dark:bg-slate-800 sm:grid-cols-2">
+        <Input required minLength={2} placeholder="Full name" value={newLead.name} onChange={(event) => setNewLead({ ...newLead, name: event.target.value })} />
+        <Input required placeholder="Phone number" value={newLead.phone} onChange={(event) => setNewLead({ ...newLead, phone: event.target.value })} />
+        <Input type="email" placeholder="Email (optional)" value={newLead.email} onChange={(event) => setNewLead({ ...newLead, email: event.target.value })} />
+        <Select value={newLead.source} onValueChange={(source) => setNewLead({ ...newLead, source })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["Phone call", "Walk-in", "Referral", "Social media", "Property portal", "WhatsApp", "Paid advertisement", "Manual entry"].map((source) => <SelectItem key={source} value={source}>{source}</SelectItem>)}</SelectContent></Select>
+        <Input className="sm:col-span-2" placeholder="Enquiry notes" value={newLead.message} onChange={(event) => setNewLead({ ...newLead, message: event.target.value })} />
+        <div className="sm:col-span-2 flex justify-end"><Button type="submit" disabled={creating}>{creating ? "Saving…" : "Create lead"}</Button></div>
+      </form>}
+
       {/* Search Bar */}
-      <div className="relative">
-        <Search className="absolute left-3 top-3 text-slate-400" size={20} />
-        <Input
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1"><Search className="absolute left-3 top-3 text-slate-400" size={20} /><Input
           placeholder="Search by name, phone, or message..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           className="pl-10 py-2 h-10"
-        />
+        /></div>
+        <Select value={stageFilter} onValueChange={setStageFilter}>
+          <SelectTrigger className="sm:w-56"><SelectValue placeholder="All pipeline stages" /></SelectTrigger>
+          <SelectContent><SelectItem value="all">All stages</SelectItem>{stages.map((stage) => <SelectItem key={stage} value={stage}>{stage}</SelectItem>)}</SelectContent>
+        </Select>
       </div>
 
       {/* Inquiries Table */}
@@ -102,6 +183,9 @@ const AdminInquiries = () => {
                   <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900 dark:text-white">
                     Lead Status
                   </th>
+                  <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900 dark:text-white">Pipeline Stage</th>
+                  <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900 dark:text-white">Assigned agent</th>
+                  <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900 dark:text-white">Source</th>
                   <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900 dark:text-white">
                     Date
                   </th>
@@ -162,6 +246,19 @@ const AdminInquiries = () => {
                         </SelectContent>
                       </Select>
                     </td>
+                    <td className="px-6 py-4 min-w-52">
+                      <Select value={i.stage || "New"} onValueChange={(stage) => updateStage(i, stage)}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>{stages.map((stage) => <SelectItem key={stage} value={stage}>{stage}</SelectItem>)}</SelectContent>
+                      </Select>
+                    </td>
+                    <td className="px-6 py-4 min-w-48">
+                      <Select value={i.assigned_to || "unassigned"} onValueChange={(value) => assignLead(i, value)}>
+                        <SelectTrigger><SelectValue placeholder="Unassigned" /></SelectTrigger>
+                        <SelectContent><SelectItem value="unassigned">Unassigned</SelectItem>{staff.map((person) => <SelectItem key={person.user_id} value={person.user_id}>{person.full_name || "Team member"}</SelectItem>)}</SelectContent>
+                      </Select>
+                    </td>
+                    <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-300">{i.source || "Website enquiry"}</td>
                     <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-400">
                       {i.created_at ? new Date(i.created_at).toLocaleDateString() : "—"}
                     </td>
@@ -172,6 +269,7 @@ const AdminInquiries = () => {
           </div>
         )}
       </div>
+      {!loading && filteredInquiries.length > 0 && <p className="text-sm text-slate-500">Showing {filteredInquiries.length} of {inquiries.length} leads</p>}
       </div>
     </Reveal>
   );

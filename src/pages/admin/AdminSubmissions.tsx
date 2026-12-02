@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/use-toast";
 import { Input } from "@/components/ui/input";
@@ -34,7 +34,7 @@ const AdminSubmissions = () => {
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      const { data, error } = await supabase.from("property_submissions").select("*").order("created_at", { ascending: false });
+      const { data, error } = await backend.from("property_submissions").select("*").order("created_at", { ascending: false });
       if (error) console.error(error);
       setSubmissions((data || []) as Submission[]);
       setLoading(false);
@@ -45,7 +45,7 @@ const AdminSubmissions = () => {
   const handleApprove = async (submission: Submission) => {
     try {
       // Insert into properties
-      const { data, error } = await supabase.from("properties").insert([
+      const { data, error } = await backend.from("properties").insert([
         {
           title: submission.title,
           description: null,
@@ -63,7 +63,7 @@ const AdminSubmissions = () => {
       if (error) throw error;
 
       // Update submission with reference to created property and status
-      await supabase.from("property_submissions").update({ status: "approved", created_property_id: data.id, reviewed_at: new Date().toISOString() }).eq("id", submission.id);
+      await backend.from("property_submissions").update({ status: "approved", created_property_id: data.id, reviewed_at: new Date().toISOString() }).eq("id", submission.id);
 
       setSubmissions((s) => s.filter((x) => x.id !== submission.id));
         toast({ title: "Approved", description: "Submission approved and published." });
@@ -75,7 +75,7 @@ const AdminSubmissions = () => {
 
   const handleReject = async (submission: Submission) => {
     try {
-      await supabase.from("property_submissions").update({ status: "rejected", reviewed_at: new Date().toISOString() }).eq("id", submission.id);
+      await backend.from("property_submissions").update({ status: "rejected", reviewed_at: new Date().toISOString() }).eq("id", submission.id);
       setSubmissions((s) => s.filter((x) => x.id !== submission.id));
         toast({ title: "Rejected", description: "Submission rejected." });
     } catch (err) {
@@ -120,10 +120,10 @@ const AdminSubmissions = () => {
         approved_at: new Date().toISOString(),
       };
 
-      const { data, error } = await supabase.from("properties").insert([payload]).select().single();
+      const { data, error } = await backend.from("properties").insert([payload]).select().single();
       if (error) throw error;
 
-      await supabase.from("property_submissions").update({ status: "approved", created_property_id: data.id, reviewed_at: new Date().toISOString() }).eq("id", selected.id);
+      await backend.from("property_submissions").update({ status: "approved", created_property_id: data.id, reviewed_at: new Date().toISOString() }).eq("id", selected.id);
 
       setSubmissions((s) => s.filter((x) => x.id !== selected.id));
       closeReview();

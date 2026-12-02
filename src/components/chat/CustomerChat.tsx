@@ -29,15 +29,6 @@ const CustomerChat: React.FC = () => {
   useEffect(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), [messages]);
 
   const createConversation = async (name: string, phone: string) => {
-    const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || '';
-    const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || '';
-    const SERVER_API = (import.meta.env.VITE_SERVER_API_URL || '').replace(/\/$/, '');
-    if (!SERVER_API && (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY)) {
-      const msg = 'Chat not configured: missing Supabase URL or publishable key in site build.';
-      console.error('[CustomerChat] createConversation aborted', { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SERVER_API });
-      throw new Error(msg);
-    }
-
     await restUpsertConversation({ 
       conversation_id: conversationId, 
       user_display_name: name, 
@@ -88,7 +79,7 @@ const CustomerChat: React.FC = () => {
           // Add welcome message
           setMessages([{
             role: 'assistant',
-            content: `Hello ${info.name}! 👋 Welcome to Julin Real Estate. I'm Mary, your virtual property assistant. How can I help you find your perfect property today?`
+            content: `Hello ${info.name}! 👋 Welcome to Numero Ventures Ltd. I'm Mary, your virtual property assistant. How can I help you find a property today?`
           }]);
         } catch (err) {
           console.error('[CustomerChat] createConversation failed', err);

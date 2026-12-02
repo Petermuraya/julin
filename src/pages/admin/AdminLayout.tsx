@@ -16,25 +16,25 @@ import {
 import { motion } from "framer-motion";
 import AdminTopProgress from "@/components/ui/AdminTopProgress";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContextValue";
 
 const AdminLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const { user, isAdmin, loading } = useAuth();
+  const { user, isAdmin, isStaff, loading } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
   const navItems = [
-    { href: "/admin", label: "Dashboard", icon: Squares2X2Icon },
-    { href: "/admin/analytics", label: "Analytics", icon: CalendarDaysIcon },
-    { href: "/admin/properties", label: "Properties", icon: HomeIcon },
-    { href: "/admin/chats", label: "Chat Analytics", icon: ChartBarIcon },
-    { href: "/admin/blogs", label: "Blog Posts", icon: DocumentTextIcon },
-    { href: "/admin/submissions", label: "Submissions", icon: DocumentTextIcon },
-    { href: "/admin/inquiries", label: "Buyer Inquiries", icon: ChatBubbleLeftRightIcon },
-    { href: "/admin/profile", label: "Profile", icon: Cog6ToothIcon },
+    { href: "/staff", label: "Dashboard", icon: Squares2X2Icon },
+    { href: "/staff/analytics", label: "Analytics", icon: CalendarDaysIcon },
+    { href: "/staff/properties", label: "Properties", icon: HomeIcon },
+    { href: "/staff/chats", label: "Chat Analytics", icon: ChartBarIcon },
+    { href: "/staff/blogs", label: "Blog Posts", icon: DocumentTextIcon },
+    { href: "/staff/submissions", label: "Submissions", icon: DocumentTextIcon },
+    { href: "/staff/inquiries", label: "Leads", icon: ChatBubbleLeftRightIcon },
+    { href: "/staff/profile", label: "Profile", icon: Cog6ToothIcon },
   ];
 
   const isActive = (href: string) => location.pathname === href;
@@ -42,9 +42,15 @@ const AdminLayout = () => {
   useEffect(() => {
     // If not authenticated and not loading, redirect to login
     if (!loading && !user) {
-      navigate("/admin/login");
+      navigate("/staff/login");
     }
-  }, [user, loading, navigate]);
+    if (!loading && user && !isStaff) {
+      navigate("/", { replace: true });
+    }
+    if (!loading && isStaff && !isAdmin && location.pathname !== "/staff/inquiries") {
+      navigate("/staff/inquiries", { replace: true });
+    }
+  }, [user, isAdmin, isStaff, loading, navigate, location.pathname]);
 
   // Keyboard shortcut: Ctrl/Cmd+B to toggle sidebar
   useEffect(() => {
@@ -59,9 +65,9 @@ const AdminLayout = () => {
   }, []);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await backend.auth.signOut();
     toast({ title: "Logged out", description: "See you next time!" });
-    navigate("/admin/login");
+    navigate("/staff/login");
   };
 
   if (loading) {
@@ -75,7 +81,7 @@ const AdminLayout = () => {
     );
   }
 
-  if (!user) {
+  if (!user || !isStaff) {
     return null; // Will redirect via useEffect
   }
 
@@ -89,7 +95,7 @@ const AdminLayout = () => {
       >
         {/* Header */}
         <div className="p-6 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
-          {sidebarOpen && <h1 className="text-xl font-bold text-slate-900 dark:text-white">JulinHub</h1>}
+          {sidebarOpen && <h1 className="text-xl font-bold text-slate-900 dark:text-white">Numero Ventures LTD</h1>}
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
             className="ml-auto p-2 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -101,7 +107,7 @@ const AdminLayout = () => {
 
         {/* Navigation */}
         <nav className="flex-1 p-4 space-y-2">
-          {navItems.map((item) => {
+          {(isAdmin ? navItems : navItems.filter((item) => item.href === "/staff/inquiries")).map((item) => {
             const Icon = item.icon;
             return (
               <Link
@@ -133,12 +139,15 @@ const AdminLayout = () => {
                 <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
                   {user.email}
                 </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Admin</p>
+                  <p className="text-xs capitalize text-slate-500 dark:text-slate-400">{user.role?.replace(/_/g, " ") || "Staff"}</p>
               </div>
             </div>
           )}
           <button
             onClick={handleLogout}
+            type="button"
+            aria-label="Log out of Numero Ventures staff account"
+            title="Logout"
             className={`w-full text-left p-2 rounded-md text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950 ${
               !sidebarOpen ? "px-3" : ""
             }`}

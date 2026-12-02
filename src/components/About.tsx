@@ -4,7 +4,6 @@ import {
   CheckCircle,
   Shield,
   Home,
-  Users,
   MapPin,
   Star,
   Award,
@@ -20,52 +19,45 @@ const About = () => {
   const right = useInView<HTMLDivElement>();
   const features = [
     {
-      title: "Verified property listings in Kenya",
+      title: "Property listings in Kenya",
       icon: Shield,
       description:
-        "Every property undergoes rigorous verification for authenticity and legal compliance.",
+        "Browse listing details and contact the team with questions.",
     },
     {
       title: "Professional property photography",
       icon: Award,
       description:
-        "High-quality visuals that showcase properties in their best light.",
+        "Property images are presented alongside the listing information supplied for publication.",
     },
     {
-      title: "Transparent pricing with market rates",
+      title: "Clear listing information",
       icon: CheckCircle,
       description:
-        "Real-time market analysis ensures fair and competitive pricing.",
+        "Review stated prices and ask the team to confirm current terms.",
     },
     {
       title: "Local market expertise",
       icon: MapPin,
       description:
-        "Deep understanding of Kenya's 47 counties and property markets.",
+        "Property discovery across the locations represented in the current listings.",
     },
     {
-      title: "Secure transaction support",
+      title: "Property enquiry support",
       icon: Shield,
-      description: "Bank-grade security for all your real estate transactions.",
+      description: "Use the platform to request information and discuss next steps.",
     },
     {
-      title: "Legal documentation assistance",
+      title: "Due diligence coordination",
       icon: Star,
       description:
-        "Expert guidance through Kenya's property registration process.",
+        "We can help identify information to request; official checks and legal advice remain with qualified professionals.",
     },
     {
-      title: "Property valuation services",
+      title: "Market assessment discussions",
       icon: Home,
-      description: "Accurate valuation using latest market data and trends.",
+      description: "Discuss available property information and the scope of a market assessment.",
     },
-  ];
-
-  const stats = [
-    { label: "Happy Clients", value: "1,200+", icon: Users },
-    { label: "Properties Verified", value: "850+", icon: CheckCircle },
-    { label: "Counties Served", value: "47", icon: MapPin },
-    { label: "Years of Trust", value: "3+", icon: Award },
   ];
 
   return (
@@ -94,19 +86,18 @@ const About = () => {
              border border-primary/20 shadow-sm mb-6"
             >
               <Award className="h-4 w-4 text-primary" />
-              Trusted Since 2022
+              Property sales and marketing
             </span>
 
             <h1 className="font-display text-4xl md:text-5xl lg:text-6xl font-bold text-foreground leading-[1.15] mb-6">
-  Your Trusted Partner in
+  Explore Property in
   <span className="block text-primary font-serif tracking-tight">
     Kenyan Real Estate
   </span>
 </h1>
 
             <p className="text-lg md:text-xl text-muted-foreground leading-relaxed">
-              Transforming property transactions across Kenya with transparency,
-              expertise, and commitment to excellence.
+              Numero Ventures Ltd. connects property seekers with listings and helps prospective buyers arrange the next step.
             </p>
           </div>
 
@@ -123,22 +114,18 @@ const About = () => {
                   <div className="w-3 h-12 bg-primary rounded-full"></div>
                   <div>
                     <h2 className="font-display text-2xl md:text-3xl font-bold text-foreground">
-                      About Julin Real Estate
+                      About Numero Ventures Ltd.
                     </h2>
                     <p className="text-muted-foreground mt-2">
-                      Pioneering excellence in Kenya since 2022
+                      Property discovery and sales support
                     </p>
                   </div>
                 </div>
                 <p className="text-muted-foreground text-lg leading-relaxed">
-                  At Julin Real Estate, we’ve redefined property transactions in
-                  Kenya by combining local market expertise with modern
-                  technology.
+                  Numero Ventures Ltd. brings property listings, buyer enquiries, and viewing requests together in one place.
                 </p>
                 <p className="text-muted-foreground text-lg leading-relaxed">
-                  From Nairobi’s urban spaces to serene countryside locations,
-                  thousands trust us to guide them through Kenya’s property
-                  market.
+                  Visitors can explore available listings, ask questions, and contact the team about a property.
                 </p>
               </div>
 
@@ -152,7 +139,7 @@ const About = () => {
                   {[
                     {
                       title: "Transparency & Honesty",
-                      desc: "Clear communication, no hidden costs — full trust from start to finish.",
+                      desc: "We aim to present listing information and enquiry steps clearly.",
                       icon: Eye,
                       bg: "bg-primary/10",
                       hover: "group-hover:bg-primary/20",
@@ -168,7 +155,7 @@ const About = () => {
                     },
                     {
                       title: "Integrity & Security",
-                      desc: "Ethical, legally sound transactions backed by secure processes.",
+                      desc: "Independent legal and registry checks should be completed before a transaction.",
                       icon: Shield,
                       bg: "bg-green-100",
                       hover: "group-hover:bg-green-200",
@@ -222,10 +209,10 @@ const About = () => {
                   </div>
                   <div>
                     <h3 className="font-display text-2xl font-bold">
-                      Why Choose Julin?
+                      Why Choose Numero Ventures Ltd.?
                     </h3>
                     <p className="text-muted-foreground text-sm">
-                      Experience real estate done right.
+                      Property sales and marketing support.
                     </p>
                   </div>
                 </div>
@@ -269,13 +256,13 @@ const About = () => {
 
                 <div className="absolute bottom-10 left-8">
                   <span className="inline-flex items-center gap-2 px-4 py-2 bg-white/10 backdrop-blur-md rounded-full text-white text-sm mb-3">
-                    <MapPin className="h-4 w-4" /> Featured • Nairobi
+                    <MapPin className="h-4 w-4" /> Property showcase
                   </span>
                   <h3 className="text-white text-2xl font-bold mb-2">
-                    Luxury Living in Kenya
+                    Explore property listings
                   </h3>
                   <p className="text-white/90 max-w-sm">
-                    Premium properties blending elegance with modern comfort.
+                    Browse available listings and contact the team about a property.
                   </p>
                 </div>
 

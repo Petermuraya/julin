@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import useInView from "@/hooks/use-in-view";
-import { Helmet } from "react-helmet-async";
-import { supabase } from "@/integrations/supabase/client";
+import { Seo } from "@/components/Seo";
+import { backend } from "@/lib/backend";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import TypingText from "@/components/ui/TypingText";
@@ -10,11 +11,13 @@ import { PropertyGrid } from "@/components/property/PropertyGrid";
 import type { Property } from '@/types/property';
 
 const PropertiesPage = () => {
+  const [searchParams] = useSearchParams();
   const header = useInView<HTMLDivElement>();
-  const [query, setQuery] = useState("");
-  const [type, setType] = useState<string | undefined>(undefined);
-  const [minPrice, setMinPrice] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
+  const [query, setQuery] = useState(() => searchParams.get("q") || "");
+  const [type, setType] = useState<string | undefined>(() => searchParams.get("type") || undefined);
+  const [minPrice, setMinPrice] = useState(() => searchParams.get("minPrice") || "");
+  const [maxPrice, setMaxPrice] = useState(() => searchParams.get("maxPrice") || "");
+  const [purpose, setPurpose] = useState(() => searchParams.get("purpose") || "");
   const [sortBy, setSortBy] = useState("newest");
   const [properties, setProperties] = useState<Property[]>([]);
   const [allProperties, setAllProperties] = useState<Property[]>([]);
@@ -27,8 +30,8 @@ const PropertiesPage = () => {
     setLoading(true);
     setErrorMsg(null);
     try {
-      // Use Supabase client directly for reliable fetching
-      const { data, error } = await supabase
+      // Use Hono API client directly for reliable fetching
+      const { data, error } = await backend
         .from('properties')
         .select('*')
         .eq('status', 'available')
@@ -53,7 +56,9 @@ const PropertiesPage = () => {
 
     // Apply filters
     rows = rows.filter((p) => {
-      if (type && p.property_type !== type) return false;
+      if (type === "land" && !["land", "plot"].includes(p.property_type)) return false;
+      if (type && type !== "land" && p.property_type !== type) return false;
+      if (purpose && p.listing_purpose !== purpose) return false;
       if (minPrice && Number(p.price) < Number(minPrice)) return false;
       if (maxPrice && Number(p.price) > Number(maxPrice)) return false;
       if (query) {
@@ -89,7 +94,7 @@ const PropertiesPage = () => {
     fetchProperties();
 
     // Set up real-time subscription for properties
-    const channel = supabase
+    const channel = backend
       .channel("properties-page-realtime")
       .on(
         "postgres_changes",
@@ -106,7 +111,7 @@ const PropertiesPage = () => {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      backend.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -115,7 +120,7 @@ const PropertiesPage = () => {
   useEffect(() => {
     applyFilters(allProperties);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, type, minPrice, maxPrice, sortBy]);
+  }, [query, type, minPrice, maxPrice, purpose, sortBy]);
 
   const handleSearch = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -127,6 +132,7 @@ const PropertiesPage = () => {
     setType(undefined);
     setMinPrice("");
     setMaxPrice("");
+    setPurpose("");
     setSortBy("newest");
     setPriceRange([0, 100000000]);
   };
@@ -135,6 +141,7 @@ const PropertiesPage = () => {
     let count = 0;
     if (query) count++;
     if (type) count++;
+    if (purpose) count++;
     if (minPrice) count++;
     if (maxPrice) count++;
     if (sortBy !== "newest") count++;
@@ -143,10 +150,7 @@ const PropertiesPage = () => {
 
   return (
     <>
-      <Helmet>
-        <title>Properties — Julin Real Estate</title>
-        <meta name="description" content="Browse verified properties for sale and rent in Kenya." />
-      </Helmet>
+      <Seo title="Properties for Sale in Kenya | Numero Ventures Ltd." description="Browse current property listings in Kenya from Numero Ventures Ltd. Explore land, houses, apartments and commercial property." path="/properties" />
       <div className="min-h-screen bg-slate-50">
         <Navbar />
 

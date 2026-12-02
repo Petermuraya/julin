@@ -1,4 +1,4 @@
-const CACHE_NAME = 'juln-pwa-v1';
+const CACHE_NAME = 'numero-ventures-pwa-v2';
 
 // Build asset URLs relative to the service worker scope so the SW works when
 // the site is hosted under a repo subpath (e.g. GitHub Pages /username/repo/).
@@ -55,6 +55,15 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
+  const requestUrl = new URL(request.url);
+
+  // API responses contain live listings, sessions, and D1 media. Never serve
+  // them from the service-worker cache; let the browser honor the response's
+  // HTTP cache headers instead (including immutable WebP media caching).
+  if (requestUrl.origin === self.location.origin && requestUrl.pathname.startsWith('/api/')) {
+    event.respondWith(fetch(request));
+    return;
+  }
 
   // Navigation requests: try network first, fallback to cache
   if (request.mode === 'navigate') {

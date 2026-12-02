@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Page Not Found - Julin Real Estate</title>
-  <meta name="description" content="The page you're looking for doesn't exist. Return to Julin Real Estate for verified property listings in Kenya." />
+  <title>Page Not Found - Numero Ventures Ltd.</title>
+  <meta name="description" content="The page you're looking for doesn't exist. Return to Numero Ventures Ltd. to browse property listings in Kenya." />
   <meta name="robots" content="noindex, follow" />
 
   <!-- Preconnect for performance -->
@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 
   <!-- Favicon and icons -->
-  <link rel="icon" href="/julin/favicon.ico" />
-  <link rel="apple-touch-icon" href="/julin/apple-touch-icon.png" />
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="apple-touch-icon" href="/icons/numero-apple-touch.png" />
 
   <!-- Theme color -->
   <meta name="theme-color" content="#0F172A" />
@@ -183,18 +183,10 @@
     }
   </style>
 
-  <!-- Redirect script for SPA routing -->
   <script>
-    // For GitHub Pages SPA routing
-    var pathSegmentsToKeep = 1; // Keep '/julin' for GitHub Pages
-    var l = window.location;
-    l.replace(
-      l.protocol + '//' + l.hostname + (l.port ? ':' + l.port : '') +
-      l.pathname.split('/').slice(0, 1 + pathSegmentsToKeep).join('/') + '/?/' +
-      l.pathname.slice(1).split('/').slice(pathSegmentsToKeep).join('/').replace(/&/g, '~and~') +
-      (l.search ? '&' + l.search.slice(1).replace(/&/g, '~and~') : '') +
-      l.hash
-    );
+    const route = window.location.pathname.replace(/^\/+|\/+$/g, '');
+    const params = window.location.search;
+    window.location.replace('/#/' + route + params + window.location.hash);
   </script>
 </head>
 <body>
@@ -204,13 +196,13 @@
     <p>The page you're looking for doesn't exist or has been moved. Don't worry, let's get you back to exploring amazing properties in Kenya.</p>
 
     <div class="actions">
-      <a href="/julin/" class="btn btn-primary">
+      <a href="/#/" class="btn btn-primary">
         <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path>
         </svg>
         Go Home
       </a>
-      <a href="/julin/properties" class="btn btn-secondary">
+      <a href="/#/properties" class="btn btn-secondary">
         <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
         </svg>
@@ -221,28 +213,15 @@
     <div class="search-suggestions">
       <h3>Popular Searches</h3>
       <div class="suggestions">
-        <a href="/julin/properties?location=Nairobi" class="suggestion">Nairobi Properties</a>
-        <a href="/julin/properties?type=apartment" class="suggestion">Apartments</a>
-        <a href="/julin/properties?location=Mombasa" class="suggestion">Mombasa Homes</a>
-        <a href="/julin/properties?type=land" class="suggestion">Land for Sale</a>
-        <a href="/julin/properties?location=Kisumu" class="suggestion">Kisumu Properties</a>
-        <a href="/julin/properties?type=commercial" class="suggestion">Commercial Space</a>
+        <a href="/#/properties?location=Nairobi" class="suggestion">Nairobi Properties</a>
+        <a href="/#/properties?type=apartment" class="suggestion">Apartments</a>
+        <a href="/#/properties?location=Mombasa" class="suggestion">Mombasa Homes</a>
+        <a href="/#/properties?type=land" class="suggestion">Land for Sale</a>
+        <a href="/#/properties?location=Kisumu" class="suggestion">Kisumu Properties</a>
+        <a href="/#/properties?type=commercial" class="suggestion">Commercial Space</a>
       </div>
     </div>
   </div>
 
-  <script>
-    // Handle SPA routing for GitHub Pages
-    var l = window.location;
-    var path = l.pathname;
-    if (path.startsWith('/julin/')) {
-      var route = path.replace('/julin/', '');
-      if (route) {
-        l.replace('/julin/#' + route + l.search + l.hash);
-      } else {
-        l.replace('/julin/');
-      }
-    }
-  </script>
 </body>
 </html>

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { MessageCircle, Star, User, AlertTriangle, Eye, Calendar, TrendingUp } from 'lucide-react';
 import { ConversationRating } from '@/components/chat/ConversationRating';
-import { supabase } from '@/integrations/supabase/client';
+import { backend } from '@/lib/backend';
 import { toast } from '@/components/ui/use-toast';
 
 interface Conversation {
@@ -42,7 +42,7 @@ const AdminChatDashboard: React.FC = () => {
   const fetchConversations = async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
+      const { data, error } = await backend
         .from('chat_conversations')
         .select('*')
         .order('started_at', { ascending: false })
@@ -66,7 +66,7 @@ const AdminChatDashboard: React.FC = () => {
   const fetchMessages = async (conversationId: string) => {
     try {
       setLoadingMessages(true);
-      const { data, error } = await supabase
+      const { data, error } = await backend
         .from('chat_messages')
         .select('*')
         .eq('session_id', conversationId)
@@ -347,7 +347,7 @@ const AdminChatDashboard: React.FC = () => {
                         patch.summary = JSON.stringify({ rating, feedback });
                       }
 
-                      const { data: d, error: err } = await supabase
+                      const { data: d, error: err } = await backend
                         .from('chat_conversations')
                         .update(patch)
                         .eq('id', selectedConversation.id)
@@ -357,7 +357,7 @@ const AdminChatDashboard: React.FC = () => {
                       if (err) throw err;
                       // refresh list and selected conversation
                       await fetchConversations();
-                      const updated = (await supabase.from('chat_conversations').select('*').eq('id', selectedConversation.id).maybeSingle()) as any;
+                      const updated = (await backend.from('chat_conversations').select('*').eq('id', selectedConversation.id).maybeSingle()) as any;
                       setSelectedConversation((prev) => ({ ...(prev as Conversation), ...(updated?.data || {}) }));
                       toast({ title: 'Saved', description: 'Rating saved.' });
                     } catch (e) {

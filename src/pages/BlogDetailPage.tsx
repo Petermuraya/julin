@@ -1,284 +1,32 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Helmet } from "react-helmet-async";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, BookOpen, Calendar, User, Eye, Share2 } from "lucide-react";
 
-// Static sample blog data
-const sampleBlogs: Record<string, {
-  id: string;
-  title: string;
-  excerpt: string;
-  content: string;
-  featured_image: string;
-  author_name: string;
-  published_at: string;
-  tags: string[];
-  view_count: number;
-  seo_title: string;
-  seo_description: string;
-}> = {
-  "guide-to-buying-land-in-kenya": {
-    id: "1",
-    title: "Complete Guide to Buying Land in Kenya",
-    excerpt: "Everything you need to know about purchasing land in Kenya, from legal requirements to due diligence steps.",
-    content: `<h2>Introduction</h2>
-<p>Buying land in Kenya is one of the most significant investments you can make. Whether you're looking to build your dream home, start a farming venture, or make a strategic investment, understanding the process is crucial.</p>
+import { backend } from "@/lib/backend";
+import { Seo } from "@/components/Seo";
 
-<h2>Step 1: Conduct a Land Search</h2>
-<p>Before purchasing any land, conduct a thorough search at the Ministry of Lands. This will reveal:</p>
-<ul>
-<li>The registered owner of the land</li>
-<li>Any existing encumbrances or charges</li>
-<li>The size and boundaries of the property</li>
-</ul>
-
-<h2>Step 2: Verify the Title Deed</h2>
-<p>Ensure the seller has a valid title deed. In Kenya, there are several types of titles:</p>
-<ul>
-<li><strong>Freehold:</strong> Absolute ownership with no time limit</li>
-<li><strong>Leasehold:</strong> Ownership for a specified period (usually 99 years)</li>
-<li><strong>Sectional Titles:</strong> For apartments and units in buildings</li>
-</ul>
-
-<h2>Step 3: Physical Verification</h2>
-<p>Always visit the land physically to:</p>
-<ul>
-<li>Confirm the boundaries match the title deed</li>
-<li>Check for any disputes or unauthorized occupation</li>
-<li>Assess accessibility and infrastructure</li>
-</ul>
-
-<h2>Step 4: Engage a Lawyer</h2>
-<p>A qualified lawyer will help with:</p>
-<ul>
-<li>Drafting the sale agreement</li>
-<li>Conducting due diligence</li>
-<li>Handling the transfer process</li>
-</ul>
-
-<h2>Step 5: Pay Stamp Duty and Register</h2>
-<p>After completing the sale:</p>
-<ul>
-<li>Pay stamp duty (4% in urban areas, 2% in rural areas)</li>
-<li>Register the transfer at the Lands Registry</li>
-</ul>
-
-<h2>Conclusion</h2>
-<p>Buying land in Kenya requires careful planning and due diligence. Work with reputable agents like Julin Real Estate to ensure a smooth transaction.</p>`,
-    featured_image: "https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=1200",
-    author_name: "Julin Real Estate",
-    published_at: "2024-12-01",
-    tags: ["Land", "Buying Guide", "Kenya"],
-    view_count: 156,
-    seo_title: "Complete Guide to Buying Land in Kenya | Julin Real Estate",
-    seo_description: "Learn everything about buying land in Kenya - from legal requirements to due diligence steps. Expert guide from Julin Real Estate."
-  },
-  "top-investment-areas-nairobi-2024": {
-    id: "2",
-    title: "Top Investment Areas in Nairobi for 2024",
-    excerpt: "Discover the most promising neighborhoods for real estate investment in Nairobi this year.",
-    content: `<h2>Introduction</h2>
-<p>Nairobi's real estate market continues to evolve, with certain areas showing exceptional growth potential. Here are the top investment areas for 2024.</p>
-
-<h2>1. Ruaka</h2>
-<p>Ruaka has transformed from a quiet suburb to a bustling residential area:</p>
-<ul>
-<li>Close proximity to major shopping centers</li>
-<li>Excellent road infrastructure</li>
-<li>Growing demand for rental properties</li>
-</ul>
-
-<h2>2. Kiambu Road Corridor</h2>
-<p>The areas along Kiambu Road offer:</p>
-<ul>
-<li>Access to quality schools</li>
-<li>Serene environment</li>
-<li>Appreciating land values</li>
-</ul>
-
-<h2>3. Syokimau</h2>
-<p>With the SGR terminus nearby:</p>
-<ul>
-<li>Industrial and commercial growth</li>
-<li>Affordable land prices</li>
-<li>Infrastructure development</li>
-</ul>
-
-<h2>4. Konza Technopolis</h2>
-<p>The "Silicon Savannah" is attracting:</p>
-<ul>
-<li>Tech companies and startups</li>
-<li>Long-term investment potential</li>
-<li>Government-backed development</li>
-</ul>
-
-<h2>Investment Tips</h2>
-<ul>
-<li>Research thoroughly before investing</li>
-<li>Consider infrastructure development plans</li>
-<li>Work with reputable real estate agents</li>
-</ul>
-
-<h2>Conclusion</h2>
-<p>These areas present excellent opportunities for investors looking to capitalize on Nairobi's growth trajectory.</p>`,
-    featured_image: "https://images.unsplash.com/photo-1611348586804-61bf6c080437?w=1200",
-    author_name: "Julin Real Estate",
-    published_at: "2024-11-15",
-    tags: ["Investment", "Nairobi", "Market Analysis"],
-    view_count: 243,
-    seo_title: "Top Investment Areas in Nairobi 2024 | Julin Real Estate",
-    seo_description: "Discover the most promising neighborhoods for real estate investment in Nairobi. Expert market analysis from Julin Real Estate."
-  },
-  "understanding-land-titles-kenya": {
-    id: "3",
-    title: "Understanding Land Titles in Kenya",
-    excerpt: "A comprehensive breakdown of different land title types and what they mean for property owners.",
-    content: `<h2>Introduction</h2>
-<p>Understanding land titles is essential for any property transaction in Kenya. This guide breaks down the different types of titles you'll encounter.</p>
-
-<h2>Types of Land Tenure</h2>
-
-<h3>1. Freehold</h3>
-<ul>
-<li>Absolute ownership of land</li>
-<li>No time restrictions</li>
-<li>Can be passed on through inheritance</li>
-<li>Highest form of land ownership</li>
-</ul>
-
-<h3>2. Leasehold</h3>
-<ul>
-<li>Ownership for a specific period (usually 99 years)</li>
-<li>Land reverts to government after lease expires</li>
-<li>Can be renewed upon expiration</li>
-<li>Common in urban areas</li>
-</ul>
-
-<h3>3. Community Land</h3>
-<ul>
-<li>Held collectively by a community</li>
-<li>Registered under community name</li>
-<li>Protected under Community Land Act 2016</li>
-</ul>
-
-<h2>Title Deed Components</h2>
-<p>A valid title deed contains:</p>
-<ul>
-<li>Land reference number</li>
-<li>Registered owner's details</li>
-<li>Size of the property</li>
-<li>Any encumbrances or charges</li>
-</ul>
-
-<h2>Common Issues to Watch</h2>
-<ul>
-<li>Forged title deeds</li>
-<li>Double allocations</li>
-<li>Disputed boundaries</li>
-<li>Unpaid land rates</li>
-</ul>
-
-<h2>How to Verify a Title</h2>
-<ol>
-<li>Conduct official search at Lands Registry</li>
-<li>Visit the physical location</li>
-<li>Engage a qualified lawyer</li>
-<li>Check for any caveats or charges</li>
-</ol>
-
-<h2>Conclusion</h2>
-<p>Always verify the authenticity of any title deed before proceeding with a purchase. Julin Real Estate can assist with proper due diligence.</p>`,
-    featured_image: "https://images.unsplash.com/photo-1450101499163-c8848c66ca85?w=1200",
-    author_name: "Julin Real Estate",
-    published_at: "2024-11-01",
-    tags: ["Legal", "Land Titles", "Documentation"],
-    view_count: 189,
-    seo_title: "Understanding Land Titles in Kenya | Julin Real Estate",
-    seo_description: "Complete guide to land title types in Kenya - freehold, leasehold, and community land. Learn what each means for property owners."
-  },
-  "benefits-of-owning-property-kenya": {
-    id: "4",
-    title: "Benefits of Owning Property in Kenya",
-    excerpt: "Why investing in Kenyan real estate is a smart financial decision for your future.",
-    content: `<h2>Introduction</h2>
-<p>Owning property in Kenya offers numerous benefits beyond just having a place to call home. Here's why real estate investment makes sense.</p>
-
-<h2>Financial Benefits</h2>
-
-<h3>1. Appreciation</h3>
-<ul>
-<li>Land values consistently increase over time</li>
-<li>Urban areas see particularly high appreciation</li>
-<li>Protection against inflation</li>
-</ul>
-
-<h3>2. Rental Income</h3>
-<ul>
-<li>Generate passive income from tenants</li>
-<li>Consistent cash flow</li>
-<li>Helps pay off mortgages</li>
-</ul>
-
-<h3>3. Tax Benefits</h3>
-<ul>
-<li>Mortgage interest deductions</li>
-<li>Depreciation benefits</li>
-<li>Capital gains advantages</li>
-</ul>
-
-<h2>Personal Benefits</h2>
-
-<h3>Security</h3>
-<ul>
-<li>Stable housing for your family</li>
-<li>Asset to pass to future generations</li>
-<li>Collateral for loans</li>
-</ul>
-
-<h3>Freedom</h3>
-<ul>
-<li>Customize your property</li>
-<li>No landlord restrictions</li>
-<li>Build equity over time</li>
-</ul>
-
-<h2>Why Kenya?</h2>
-<ul>
-<li>Growing economy</li>
-<li>Increasing urbanization</li>
-<li>Strong demand for housing</li>
-<li>Government support for homeownership</li>
-</ul>
-
-<h2>Getting Started</h2>
-<ol>
-<li>Assess your budget</li>
-<li>Choose the right location</li>
-<li>Work with trusted agents</li>
-<li>Conduct proper due diligence</li>
-</ol>
-
-<h2>Conclusion</h2>
-<p>Property ownership in Kenya is a journey worth taking. Contact Julin Real Estate to start your investment journey today.</p>`,
-    featured_image: "https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=1200",
-    author_name: "Julin Real Estate",
-    published_at: "2024-10-20",
-    tags: ["Investment", "Benefits", "Property"],
-    view_count: 98,
-    seo_title: "Benefits of Owning Property in Kenya | Julin Real Estate",
-    seo_description: "Discover why investing in Kenyan real estate is a smart financial decision. Learn about appreciation, rental income, and more."
-  }
-};
+type BlogRecord = { id: string; slug: string; title: string; excerpt?: string | null; content: string; featured_image?: string | null; author_name?: string | null; published: boolean; published_at?: string | null; updated_at?: string | null; tags?: string[] | null; view_count?: number; seo_title?: string | null; seo_description?: string | null; noindex?: boolean; canonical_url?: string | null; social_title?: string | null; social_description?: string | null; social_image?: string | null };
 
 const BlogDetailPage = () => {
   const { slug } = useParams<{ slug: string }>();
-  const blog = slug ? sampleBlogs[slug] : null;
-
+  const [blog, setBlog] = useState<BlogRecord | null>(null);
+  const [loading, setLoading] = useState(true);
   const [sanitizedHtml, setSanitizedHtml] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    setLoading(true);
+    if (!slug) { setBlog(null); setLoading(false); return () => { mounted = false; }; }
+    backend.from("blogs").select("*").eq("slug", slug).eq("published", true).single()
+      .then(({ data }) => { if (mounted) setBlog(data as BlogRecord | null); })
+      .catch(() => { if (mounted) setBlog(null); })
+      .finally(() => { if (mounted) setLoading(false); });
+    return () => { mounted = false; };
+  }, [slug]);
 
   useEffect(() => {
     // Sanitize HTML on the client using DOMPurify to prevent XSS when content
@@ -299,7 +47,7 @@ const BlogDetailPage = () => {
       })
       .catch(() => {
         // If DOMPurify isn't available, fall back to raw content (not ideal).
-        setSanitizedHtml(blog.content);
+        setSanitizedHtml(blog.content.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"));
       });
     return () => { mounted = false; };
   }, [blog]);
@@ -328,13 +76,12 @@ const BlogDetailPage = () => {
     }
   };
 
+  if (loading) return <main className="min-h-screen p-12 text-center" aria-live="polite">Loading article…</main>;
+
   if (!blog) {
     return (
       <>
-        <Helmet>
-          <title>Blog Not Found - Julin Real Estate</title>
-          <meta name="description" content="The blog post you're looking for could not be found." />
-        </Helmet>
+        <Seo title="Article not found | Numero Ventures Ltd." description="This article is unavailable." path={slug ? `/blog/${slug}` : "/blog"} noindex />
 
         <Navbar />
 
@@ -350,7 +97,7 @@ const BlogDetailPage = () => {
               <p className="text-muted-foreground mb-8 max-w-md mx-auto">
                 The blog post you're looking for doesn't exist or has been removed.
               </p>
-              <Link to="/blog">
+              <Link to="/blogs">
                 <Button>
                   <ArrowLeft className="mr-2" size={16} />
                   Back to Blogs
@@ -367,10 +114,7 @@ const BlogDetailPage = () => {
 
   return (
     <>
-      <Helmet>
-        <title>{blog.seo_title}</title>
-        <meta name="description" content={blog.seo_description} />
-      </Helmet>
+      <Seo title={blog.seo_title || `${blog.title} | Numero Ventures Ltd.`} description={blog.seo_description || blog.excerpt || blog.title} path={`/blog/${blog.slug}`} canonical={blog.canonical_url} image={blog.social_image || blog.featured_image} socialTitle={blog.social_title} socialDescription={blog.social_description} type="article" noindex={!!blog.noindex} structuredData={{"@context":"https://schema.org","@type":"BlogPosting",headline:blog.title,description:blog.seo_description || blog.excerpt || "",image:blog.social_image || blog.featured_image || undefined,datePublished:blog.published_at || undefined,dateModified:blog.updated_at || blog.published_at || undefined,author:blog.author_name ? {"@type":"Organization",name:blog.author_name} : {"@type":"Organization",name:"Numero Ventures Ltd."},publisher:{"@type":"Organization",name:"Numero Ventures Ltd."},mainEntityOfPage:blog.canonical_url || `https://numeroventureltd.co.ke/blog/${blog.slug}`}} />
 
       <Navbar />
 
@@ -379,7 +123,7 @@ const BlogDetailPage = () => {
         <section className="bg-gradient-to-r from-primary to-primary/80 text-primary-foreground py-16">
           <div className="container mx-auto px-4">
             <div className="max-w-4xl mx-auto text-center">
-              <Link to="/blog" className="inline-flex items-center text-primary-foreground/80 hover:text-primary-foreground mb-6">
+              <Link to="/blogs" className="inline-flex items-center text-primary-foreground/80 hover:text-primary-foreground mb-6">
                 <ArrowLeft className="mr-2" size={16} />
                 Back to Blogs
               </Link>
@@ -398,8 +142,11 @@ const BlogDetailPage = () => {
               {/* Featured Image */}
               <div className="aspect-video rounded-lg overflow-hidden mb-8">
                 <img
-                  src={blog.featured_image}
+                  src={blog.featured_image || "/placeholder.svg"}
                   alt={blog.title}
+                  loading="lazy"
+                  width={1200}
+                  height={675}
                   className="w-full h-full object-cover"
                 />
               </div>
@@ -416,7 +163,7 @@ const BlogDetailPage = () => {
                 </div>
                 <div className="flex items-center gap-1">
                   <Eye size={14} />
-                  <span>{blog.view_count} views</span>
+                  <span>{(blog.view_count || 0).toLocaleString()} views</span>
                 </div>
                 <Button
                   variant="ghost"
@@ -431,7 +178,7 @@ const BlogDetailPage = () => {
 
               {/* Tags */}
               <div className="flex flex-wrap gap-2 mb-8">
-                {blog.tags.map((tag) => (
+                {(blog.tags || []).map((tag) => (
                   <Badge key={tag} variant="secondary">
                     {tag}
                   </Badge>
@@ -441,14 +188,14 @@ const BlogDetailPage = () => {
               {/* Content */}
               <div
                 className="prose prose-lg max-w-none dark:prose-invert"
-                dangerouslySetInnerHTML={{ __html: sanitizedHtml ?? blog.content }}
+                dangerouslySetInnerHTML={sanitizedHtml ? { __html: sanitizedHtml } : undefined}
               />
 
               {/* CTA */}
               <div className="mt-12 p-6 bg-muted rounded-lg">
                 <h3 className="text-xl font-bold mb-2">Need Help with Your Property Search?</h3>
                 <p className="text-muted-foreground mb-4">
-                  Julin Real Estate is here to help you find the perfect property. Contact us today for expert guidance.
+                  Numero Ventures Ltd. is here to help you find the perfect property. Contact us today for expert guidance.
                 </p>
                 <Link to="/contact">
                   <Button>Contact Us</Button>

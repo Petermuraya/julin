@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,12 +33,12 @@ const AdminProfile = () => {
   const loadProfile = async () => {
     setLoading(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { data: { user } } = await backend.auth.getUser();
       if (!user) return;
       
       setUser(user);
       
-      const { data: profileData } = await supabase
+      const { data: profileData } = await backend
         .from("profiles")
         .select("*")
         .eq("user_id", user.id)
@@ -62,7 +62,7 @@ const AdminProfile = () => {
     setSaving(true);
     
     try {
-      const { error } = await supabase
+      const { error } = await backend
         .from("profiles")
         .upsert({
           user_id: user.id,
@@ -102,7 +102,7 @@ const AdminProfile = () => {
     setChangingPassword(true);
     
     try {
-      const { error } = await supabase.auth.updateUser({
+      const { error } = await backend.auth.updateUser({
         password: passwords.new,
       });
       

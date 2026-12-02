@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Calendar, User, Eye, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 import Reveal from "@/components/ui/Reveal";
 
 type Blog = {
@@ -47,7 +47,7 @@ const BlogsPage = () => {
     setError(null);
     try {
       const offset = opts?.reset ? 0 : (page - 1) * PAGE_SIZE;
-      const { data, error } = await supabase
+      const { data, error } = await backend
         .from("blogs")
         .select("id, slug, title, excerpt, featured_image, author_name, published_at, tags, view_count")
         .eq("published", true)
@@ -111,7 +111,7 @@ const BlogsPage = () => {
   return (
     <>
       <Helmet>
-        <title>Blog - Julin Real Estate</title>
+        <title>Blog - Numero Ventures Ltd.</title>
         <meta name="description" content="Read our latest blog posts about real estate, property investment, and market insights in Kenya." />
       </Helmet>
 
@@ -209,7 +209,7 @@ const BlogsPage = () => {
                               <CardHeader className="pb-2">
                                 <div className="flex items-center gap-2 flex-wrap text-xs text-muted-foreground mb-2">
                                   <span className="flex items-center gap-1">
-                                    <User className="w-3 h-3" /> {b.author_name || 'Julin'}
+                                    <User className="w-3 h-3" /> {b.author_name || 'Numero Ventures Ltd.'}
                                   </span>
                                   <span>•</span>
                                   <span className="flex items-center gap-1">

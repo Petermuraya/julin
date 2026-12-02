@@ -25,11 +25,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 import { generateWhatsAppLink } from "@/lib/whatsapp";
 import type { Property } from "@/types/property";
 import useInView from "@/hooks/use-in-view";
 import { normalizeImageUrl } from "@/lib/imageUtils";
+import { propertySlug } from "@/lib/propertySeo";
 
 interface PropertyCardProps {
   property: Property;
@@ -61,7 +62,7 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
 
   const inquiryMutation = useMutation({
     mutationFn: async (payload: { property_id: string; buyer_name: string; buyer_phone: string; message: string }) => {
-      const { error } = await supabase.from("buyer_inquiries").insert([payload]);
+      const { error } = await backend.from("buyer_inquiries").insert([payload]);
       if (error) throw error;
       return payload;
     },
@@ -119,10 +120,10 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
     return () => window.removeEventListener("keydown", onKey);
   }, [lightboxOpen, gallery.length, prev, next]);
 
-  const statusLabel = status === "available" ? "For Sale" : status === "sold" ? "Sold" : status === "pending" ? "Pending" : String(status);
+  const statusLabel = property.is_demo ? "Sample Listing" : property.source_url ? "Market Listing" : status === "available" ? "For Sale" : status === "sold" ? "Sold" : status === "pending" ? "Pending" : String(status);
 
   return (
-    <Link to={`/property/${id}`} className="block" aria-label={`View details for ${title}`}>
+    <Link to={`/property/${propertySlug(property)}`} className="block" aria-label={`View details for ${title}`}>
       <article
         ref={reveal.ref as React.RefObject<HTMLElement>}
         style={{ transitionDelay: `${(property as any).__delay ?? 0}ms` }}
@@ -141,6 +142,12 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
             <img
               src={gallery[0] || "/placeholder.svg"}
               alt={title}
+              width={960}
+              height={640}
+              loading="lazy"
+              decoding="async"
+              fetchPriority="low"
+              sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 33vw"
               className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-navy/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
@@ -149,7 +156,11 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
           {/* Status */}
           <Badge
             className={`absolute top-4 left-4 ${
-              statusLabel === "For Sale"
+              property.is_demo
+                ? "bg-amber-100 text-amber-900"
+                : property.source_url
+                ? "bg-sky-100 text-sky-900"
+                : statusLabel === "For Sale"
                 ? "bg-primary text-primary-foreground"
                 : statusLabel === "Sold"
                 ? "bg-destructive text-destructive-foreground"
@@ -203,6 +214,10 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
               </div>
 
               <div className="flex gap-2">
+                {property.is_demo || property.source_url ? (
+                  <span className="text-xs text-muted-foreground self-center">{property.source_url ? "Source listing" : "Illustrative sample"}</span>
+                ) : (
+                  <>
                 <Button variant="ghost" size="sm" asChild>
                   <a
                     href={`tel:${seller_phone}`}
@@ -241,6 +256,8 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
                     </DialogFooter>
                   </DialogContent>
                 </Dialog>
+                  </>
+                )}
               </div>
             </div>
           </div>

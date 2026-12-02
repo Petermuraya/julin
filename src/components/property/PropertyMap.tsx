@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { fetchWithTimeout } from '@/lib/utils';
+import { backend } from '@/lib/backend';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 
@@ -9,8 +9,6 @@ interface Props {
   property: Property;
 }
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || '';
-
 const PropertyMap: React.FC<Props> = ({ property }) => {
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<mapboxgl.Map | null>(null);
@@ -19,15 +17,8 @@ const PropertyMap: React.FC<Props> = ({ property }) => {
   useEffect(() => {
     const fetchMapToken = async () => {
       try {
-        const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-        const response = await fetchWithTimeout(`${SUPABASE_URL}/functions/v1/get-mapbox-token`, {
-          headers: {
-            'Content-Type': 'application/json',
-            apikey: SUPABASE_PUBLISHABLE_KEY,
-            Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
-          }
-        }, 8000);
-        const data = await response.json();
+        const { data, error } = await backend.functions.invoke('get-mapbox-token', { body: {} });
+        if (error) throw error;
         if (data.token) setMapToken(data.token);
       } catch (error) {
         console.error('Failed to fetch Mapbox token:', error);

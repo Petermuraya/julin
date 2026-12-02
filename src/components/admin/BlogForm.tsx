@@ -6,12 +6,10 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { X, Sparkles } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 import { toast } from "sonner";
 import type { Blog } from "@/types/blog";
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || '';
-const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || '';
 
 interface BlogFormProps {
   blog?: Blog | null;
@@ -32,6 +30,11 @@ const BlogForm = ({ blog, onSave, onCancel }: BlogFormProps) => {
     seo_title: blog?.seo_title || "",
     seo_description: blog?.seo_description || "",
     seo_keywords: blog?.seo_keywords || [] as string[],
+    canonical_url: blog?.canonical_url || "",
+    social_title: blog?.social_title || "",
+    social_description: blog?.social_description || "",
+    social_image: blog?.social_image || "",
+    noindex: !!blog?.noindex,
   });
 
   const [tagInput, setTagInput] = useState("");
@@ -101,7 +104,7 @@ const BlogForm = ({ blog, onSave, onCancel }: BlogFormProps) => {
 
     setGenerating(true);
     try {
-      const { data, error } = await supabase.functions.invoke('chat', {
+      const { data, error } = await backend.functions.invoke('chat', {
         body: { 
           type: 'generate_blog',
           topic: form.title
@@ -133,7 +136,7 @@ const BlogForm = ({ blog, onSave, onCancel }: BlogFormProps) => {
   };
 
   const handleSave = () => {
-    // Insert or update blog in Supabase
+    // Insert or update blog in Hono API
     (async () => {
       try {
         // basic validation
@@ -152,12 +155,17 @@ const BlogForm = ({ blog, onSave, onCancel }: BlogFormProps) => {
           seo_title: form.seo_title || null,
           seo_description: form.seo_description || null,
           seo_keywords: form.seo_keywords && form.seo_keywords.length ? form.seo_keywords : null,
+          canonical_url: form.canonical_url.trim() || null,
+          social_title: form.social_title.trim() || null,
+          social_description: form.social_description.trim() || null,
+          social_image: form.social_image.trim() || null,
+          noindex: form.noindex,
           updated_at: new Date().toISOString(),
         };
 
         if (blog && blog.id) {
           // update
-          const { data, error } = await supabase.from('blogs').update(payload).eq('id', blog.id).select().single();
+          const { data, error } = await backend.from('blogs').update(payload).eq('id', blog.id).select().single();
           if (error) throw error;
           toast.success('Blog updated');
           onSave && onSave(data as Blog);
@@ -166,7 +174,7 @@ const BlogForm = ({ blog, onSave, onCancel }: BlogFormProps) => {
           payload.created_at = new Date().toISOString();
           payload.view_count = 0;
           if (payload.published) payload.published_at = new Date().toISOString();
-          const { data, error } = await supabase.from('blogs').insert(payload).select().single();
+          const { data, error } = await backend.from('blogs').insert(payload).select().single();
           if (error) throw error;
           toast.success('Blog created');
           onSave && onSave(data as Blog);
@@ -201,14 +209,14 @@ const BlogForm = ({ blog, onSave, onCancel }: BlogFormProps) => {
     });
     if (!dimsOk) return toast.error('Image must be at least 600x300 pixels');
 
-    // Upload using Supabase Storage (same approach as property uploads)
+    // Upload using Hono API Storage (same approach as property uploads)
     setUploadingFeatured(true);
     setFeaturedUploadProgress(0);
     try {
       const fileExt = file.name.split('.').pop();
       const filePath = `blogs/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${fileExt}`;
 
-      const { error: uploadError } = await supabase.storage
+      const { data: uploadedFile, error: uploadError } = await backend.storage
         .from('blog-images')
         .upload(filePath, file, { cacheControl: '3600', upsert: false });
 
@@ -217,7 +225,7 @@ const BlogForm = ({ blog, onSave, onCancel }: BlogFormProps) => {
         throw uploadError;
       }
 
-      const publicUrl = `${SUPABASE_URL.replace(/\/$/, '')}/storage/v1/object/public/blog-images/${encodeURIComponent(filePath)}`;
+      const publicUrl = backend.storage.from('blog-images').getPublicUrl(uploadedFile?.path || filePath).data.publicUrl;
       setForm(prev => ({ ...prev, featured_image: publicUrl }));
       setFeaturedFile(file);
       setFeaturedUploadProgress(100);
@@ -428,6 +436,16 @@ const BlogForm = ({ blog, onSave, onCancel }: BlogFormProps) => {
             rows={3}
           />
         </div>
+      </div>
+
+      {/* SEO Keywords */}
+      <div className="grid gap-4 rounded-lg border p-4 md:grid-cols-2">
+        <div><Label htmlFor="canonical_url">Canonical URL (same-site only)</Label><Input id="canonical_url" value={form.canonical_url} onChange={(e) => setForm((prev) => ({ ...prev, canonical_url: e.target.value }))} placeholder="Leave blank to use the article URL" /></div>
+        <div><Label htmlFor="social_title">Social sharing title</Label><Input id="social_title" value={form.social_title} onChange={(e) => setForm((prev) => ({ ...prev, social_title: e.target.value }))} placeholder="Defaults to SEO title" /></div>
+        <div><Label htmlFor="social_description">Social sharing description</Label><Textarea id="social_description" value={form.social_description} onChange={(e) => setForm((prev) => ({ ...prev, social_description: e.target.value }))} rows={2} placeholder="Defaults to SEO description" /></div>
+        <div><Label htmlFor="social_image">Social image URL</Label><Input id="social_image" value={form.social_image} onChange={(e) => setForm((prev) => ({ ...prev, social_image: e.target.value }))} placeholder="Defaults to featured image" /></div>
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.noindex} onCheckedChange={(checked) => setForm((prev) => ({ ...prev, noindex: !!checked }))} /> Keep this article out of search results</label>
+        <div className="rounded bg-muted p-3 text-sm"><p className="font-semibold">Search preview</p><p className="text-primary">{form.seo_title || form.title || "Article title"}</p><p className="text-muted-foreground">{form.seo_description || form.excerpt || "Article description"}</p></div>
       </div>
 
       {/* SEO Keywords */}

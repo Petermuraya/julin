@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="112" viewBox="0 0 440 112" role="img" aria-labelledby="title desc">
+  <title id="title">Numero Ventures Ltd.</title>
+  <desc id="desc">Numero Ventures Ltd. property sales and marketing</desc>
+  <rect width="440" height="112" rx="10" fill="#ffffff"/>
+  <g fill="none" stroke="#b58b45" stroke-width="3">
+    <path d="M18 86V27h12l42 47V27h14v59H73L32 40v46z"/>
+    <path d="M18 94h68"/>
+  </g>
+  <text x="105" y="59" fill="#122536" font-family="Georgia, 'Times New Roman', serif" font-size="36" letter-spacing="1">NUMERO</text>
+  <text x="107" y="83" fill="#65727b" font-family="Arial, Helvetica, sans-serif" font-size="14" letter-spacing="4">VENTURES LTD.</text>
+</svg>

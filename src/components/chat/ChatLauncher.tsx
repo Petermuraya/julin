@@ -25,7 +25,6 @@ const CHAT_SESSION_KEY = "chat_session_id";
 const UNREAD_KEY = "chat_unread";
 const SOUND_KEY = "chat_sound_enabled";
 const FIRST_VISIT_KEY = "chat_first_visit_done";
-const ENABLE_REALTIME = import.meta.env.VITE_ENABLE_REALTIME === "true";
 
 const safeStorage = {
   get(key: string) {
@@ -132,63 +131,9 @@ const ChatLauncher: React.FC = () => {
   }, [isOpen, clearUnread]);
 
   React.useEffect(() => {
-    if (!ENABLE_REALTIME) return;
-    const persistedSid = safeStorage.get(CHAT_SESSION_KEY);
-    if (!persistedSid) return;
-    let mounted = true;
-    (async () => {
-      try {
-        const mod = await import("@/integrations/supabase/client");
-        const sb = (mod as { supabase?: unknown }).supabase;
-        if (!mounted) return;
-        if (!sb || typeof (sb as any).channel !== 'function') {
-          console.warn('Supabase realtime not available');
-          return;
-        }
-        const channel = (sb as any)
-          .channel("chat-launcher")
-          .on(
-            "postgres_changes",
-            { event: "INSERT", schema: "public", table: "chat_messages" },
-            (payload: ChatMessagePayload) => {
-              const sid = persistedSid;
-              const msg = payload.new;
-              if (msg?.session_id === sid && msg?.role === "assistant") {
-                if (!isOpen) {
-                  setHasNewMessage(true);
-                  safeStorage.set(UNREAD_KEY, "1");
-                  playBeep();
-                } else {
-                  clearUnread();
-                }
-              }
-            }
-          )
-          .subscribe();
-        channelRef.current = { channel, sb };
-      } catch (e) {
-        console.warn('Realtime init failed', e);
-      }
-    })();
-    return () => {
-      mounted = false;
-      try {
-        const cur = channelRef.current;
-        if (cur) {
-          const { channel, sb } = cur;
-          type ChannelWithUnsub = { unsubscribe?: () => void };
-          type SupabaseLike = { removeChannel?: (c: ChannelWithUnsub) => void };
-          if (channel && typeof (channel as ChannelWithUnsub).unsubscribe === 'function') {
-            (channel as ChannelWithUnsub).unsubscribe();
-          } else if (sb && typeof (sb as SupabaseLike).removeChannel === 'function') {
-            (sb as SupabaseLike).removeChannel(channel as ChannelWithUnsub);
-          }
-        }
-      } catch (e) {
-        console.warn('Failed to cleanup realtime channel', e);
-      }
-    };
-  }, [isOpen, playBeep, clearUnread]);
+    // The Hono backend currently exposes polling only; no database realtime channel.
+    return undefined;
+  }, []);
 
   return (
     <>

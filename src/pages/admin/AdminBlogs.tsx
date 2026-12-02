@@ -15,7 +15,7 @@ import {
   Lightbulb
 } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 
 // AdminBlogs now uses real data from the `blogs` table; removed sample/demo entries.
 
@@ -53,7 +53,7 @@ const AdminBlogs = () => {
   const generateBlogSuggestions = async () => {
     setIsGenerating(true);
     try {
-      const { data, error } = await supabase.functions.invoke('chat', {
+      const { data, error } = await backend.functions.invoke('chat', {
         body: { type: 'blog_suggestion' }
       });
 
@@ -86,7 +86,7 @@ const AdminBlogs = () => {
   const loadBlogs = async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase.from('blogs').select('*').order('created_at', { ascending: false });
+      const { data, error } = await backend.from('blogs').select('*').order('created_at', { ascending: false });
       if (error) throw error;
       setBlogs(((data as unknown) as BlogRow[]) || []);
     } catch (err) {
@@ -245,7 +245,7 @@ const AdminBlogs = () => {
                         size="sm"
                         onClick={async () => {
                           try {
-                            const { data, error } = await supabase.from('blogs').update({ published: !b.published, published_at: !b.published ? new Date().toISOString() : null }).eq('id', b.id).select().single();
+                            const { data, error } = await backend.from('blogs').update({ published: !b.published, published_at: !b.published ? new Date().toISOString() : null }).eq('id', b.id).select().single();
                             if (error) throw error;
                             toast.success('Publish status updated');
                             loadBlogs();
@@ -264,7 +264,7 @@ const AdminBlogs = () => {
                       <Button variant="ghost" size="sm" onClick={async () => {
                         if (!confirm('Delete this blog post?')) return;
                         try {
-                          const { error } = await supabase.from('blogs').delete().eq('id', b.id);
+                          const { error } = await backend.from('blogs').delete().eq('id', b.id);
                           if (error) throw error;
                           toast.success('Blog deleted');
                           loadBlogs();

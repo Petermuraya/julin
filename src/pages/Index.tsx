@@ -1,4 +1,4 @@
-import { Helmet } from "react-helmet-async";
+import { Seo } from "@/components/Seo";
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
 import Properties from "@/components/property/Properties";
@@ -10,19 +10,11 @@ import Reveal from "@/components/ui/Reveal";
 const Index = () => {
   return (
     <>
-      <Helmet>
-        <title>Julin Real Estate | Buy & Sell Properties in Kenya</title>
-        <meta
-          name="description"
-          content="Julin Real Estate connects buyers and sellers of real estate properties in Kenya. Find your dream home or list your property today."
-        />
-      </Helmet>
+      <Seo title="Numero Ventures LTD | Property Sales and Marketing in Kenya" description="Explore property listings and discuss property sales, marketing and acquisition support in Kenya with Numero Ventures LTD." path="/" structuredData={[{"@context":"https://schema.org","@type":"Organization","name":"Numero Ventures LTD","url":"https://numeroventureltd.co.ke/","logo":"https://numeroventureltd.co.ke/numero-ventures-logo.webp","description":"Property sales, marketing and acquisition support in Kenya."},{"@context":"https://schema.org","@type":"WebSite","name":"Numero Ventures LTD","url":"https://numeroventureltd.co.ke/"}]} />
       <div className="min-h-screen">
         <Navbar />
-        <main className="pt-28">
-          <Reveal>
-            <Hero />
-          </Reveal>
+        <main>
+          <Hero />
 
           <section className="container mx-auto px-4">
             <Reveal>

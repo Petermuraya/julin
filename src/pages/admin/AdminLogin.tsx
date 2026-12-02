@@ -1,35 +1,24 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/hooks/use-toast";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
+import { Seo } from "@/components/Seo";
 
 const AdminLogin = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  // No client-side registration: admins are provisioned in Supabase
+  // No client-side registration: admins are provisioned in Hono API
   const navigate = useNavigate();
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     console.log('[admin-login] handleAuth start', { email: Boolean(email), passwordSet: Boolean(password) });
 
-    // Runtime sanity check for Supabase envs — these must be present in the built
-    // site (GitHub Pages) for auth requests to succeed. If missing, fail fast
-    // with a helpful toast and avoid throwing low-level proxy errors.
-    const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
-    const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-    if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
-      console.error('[admin-login] Supabase env missing', { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY });
-      toast({ title: 'Configuration error', description: 'Supabase URL or publishable key not set in site build.', variant: 'destructive' });
-      setLoading(false);
-      return;
-    }
-    
     if (!email.trim() || !password.trim()) {
       toast({ title: "Missing fields", description: "Please enter email and password", variant: "destructive" });
       return;
@@ -42,8 +31,8 @@ const AdminLogin = () => {
 
     setLoading(true);
     try {
-      // Sign in existing user (admins should be provisioned in Supabase)
-      const { data, error } = await supabase.auth.signInWithPassword({
+      // Sign in existing user (admins should be provisioned in Hono API)
+      const { data, error } = await backend.auth.signInWithPassword({
         email: email.trim(),
         password: password.trim(),
       });
@@ -57,21 +46,8 @@ const AdminLogin = () => {
 
       // Login successful only proceed if a session was established client-side.
       // If no session is returned (e.g. email confirmation required), instruct the user.
-      // If the API returned a session, navigate immediately. Otherwise, if a user
-      // object exists treat it as success and attempt to confirm the session.
-      // If the response contains a session, navigate immediately. Otherwise
-      // poll the client for a session for a short period then force a hash
-      // navigation so the HashRouter picks up the route correctly.
-      const baseHref = `${window.location.origin}${import.meta.env.BASE_URL || '/'}`.replace(/\/$/, '');
-
-      const doNavigate = () => {
-        try {
-          // Force hash navigation to ensure the HashRouter recognizes it
-          window.location.href = `${baseHref}#/admin`;
-        } catch {
-          navigate('/admin');
-        }
-      };
+      // The Hono API sets the session cookie; the app uses normal browser routes.
+      const doNavigate = () => navigate('/staff', { replace: true });
 
       if (data?.session) {
         toast({ title: "Welcome back!", description: "Logged in successfully" });
@@ -85,7 +61,7 @@ const AdminLogin = () => {
       while (Date.now() - start < 3000) {
         try {
           // eslint-disable-next-line no-await-in-loop
-          const s = await supabase.auth.getSession();
+          const s = await backend.auth.getSession();
           if (s?.data?.session) { found = true; break; }
         } catch (err) {
           // ignore and retry
@@ -117,19 +93,21 @@ const AdminLogin = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-900 to-slate-900 flex items-center justify-center p-4">
+    <>
+    <Seo title="Staff Portal Login | Numero Ventures Ltd." description="Secure staff sign-in for Numero Ventures Ltd." path="/staff/login" noindex />
+    <div className="min-h-screen bg-gradient-to-br from-[#081a40] via-[#102b5c] to-[#081a40] flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-white mb-2">JulinHub</h1>
+          <h1 className="text-3xl font-bold text-white mb-2">Numero Ventures LTD</h1>
           <p className="text-slate-400">Admin Portal</p>
         </div>
 
         {/* Auth Card */}
         <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl p-8">
           <div className="text-center mb-6">
-            <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-100 dark:bg-blue-900 rounded-full mb-4">
-              <Lock className="w-8 h-8 text-blue-600 dark:text-blue-400" />
+              <div className="inline-flex items-center justify-center w-16 h-16 bg-red-100 rounded-full mb-4">
+              <Lock className="w-8 h-8 text-[#b51220]" />
             </div>
             <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Admin Login</h2>
             <p className="text-slate-600 dark:text-slate-400 mt-1">Sign in to manage properties</p>
@@ -175,12 +153,12 @@ const AdminLogin = () => {
               </div>
             </div>
 
-            <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700" disabled={loading}>
+            <Button type="submit" className="w-full bg-[#b51220] hover:bg-[#970e19]" disabled={loading}>
               {loading ? "Signing in..." : "Sign In"}
             </Button>
           </form>
 
-          {/* No client-side registration UI: admins are provisioned in Supabase */}
+          {/* No client-side registration UI: admins are provisioned in Hono API */}
 
           <div className="mt-6 text-center">
             <a href="/" className="text-sm text-slate-500 hover:text-slate-700 dark:text-slate-400">
@@ -190,10 +168,11 @@ const AdminLogin = () => {
         </div>
 
         <p className="text-center text-slate-500 text-sm mt-6">
-          Julin Real Estate Admin Portal
+          Numero Ventures Ltd. Admin Portal
         </p>
       </div>
     </div>
+    </>
   );
 };
 

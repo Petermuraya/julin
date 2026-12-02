@@ -1,10 +1,14 @@
 // src/contexts/AuthContextValue.ts
 import React, { createContext, useContext } from 'react';
-import type { User } from '@supabase/supabase-js';
+
+export type AppUser = { id: string; email: string; full_name?: string; phone?: string | null; role?: string };
+export type AppSession = { user: AppUser; expires_at?: number };
 
 export type AuthContextValue = {
-  user: User | null;
+  user: AppUser | null;
   isAdmin: boolean;
+  isStaff: boolean;
+  role: string | null;
   loading: boolean;
   signInWithEmail: (email: string, password?: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -13,6 +17,8 @@ export type AuthContextValue = {
 export const AuthContext = createContext<AuthContextValue>({
   user: null,
   isAdmin: false,
+  isStaff: false,
+  role: null,
   loading: true,
   signInWithEmail: async () => { /* noop */ },
   signOut: async () => { /* noop */ },

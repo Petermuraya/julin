@@ -12,14 +12,14 @@ export default function DashboardHeader() {
 
       <div className="flex gap-3 flex-wrap">
         <Button asChild className="bg-primary hover:bg-primary/90">
-          <Link to="/admin/properties" className="inline-flex items-center gap-2">
+          <Link to="/staff/properties" className="inline-flex items-center gap-2">
             <HomeIcon className="h-5 w-5" />
             <span>Properties</span>
           </Link>
         </Button>
 
         <Button variant="outline" asChild>
-          <Link to="/admin/submissions" className="inline-flex items-center gap-2">
+          <Link to="/staff/submissions" className="inline-flex items-center gap-2">
             <DocumentTextIcon className="h-5 w-5" />
             <span>Submissions</span>
           </Link>

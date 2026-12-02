@@ -1,4 +1,4 @@
-import { Helmet } from "react-helmet-async";
+import { Seo } from "@/components/Seo";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import Contact from "@/components/Contact";
@@ -6,10 +6,7 @@ import Contact from "@/components/Contact";
 const ContactPage = () => {
   return (
     <>
-      <Helmet>
-        <title>Contact — Julin Real Estate</title>
-        <meta name="description" content="Contact Julin Real Estate for inquiries, listings, and support." />
-      </Helmet>
+      <Seo title="Contact Numero Ventures Ltd. | Kenya Property Enquiries" description="Contact Numero Ventures Ltd. about property listings, seller marketing enquiries, buyer requests and acquisition support in Kenya." path="/contact" />
 
       <div className="min-h-screen">
         <Navbar />

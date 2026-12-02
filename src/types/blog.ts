@@ -13,6 +13,13 @@ export type Blog = {
   seo_title: string | null;
   seo_description: string | null;
   seo_keywords: string[] | null;
+  canonical_url?: string | null;
+  social_title?: string | null;
+  social_description?: string | null;
+  social_image?: string | null;
+  noindex?: boolean;
+  references?: Array<{ label: string; url: string }> | null;
+  reviewed_at?: string | null;
   view_count: number;
   created_at: string;
   updated_at: string;

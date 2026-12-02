@@ -4,7 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import ScrollProgress from "@/components/ui/ScrollProgress";
 import BackToTop from "@/components/ui/BackToTop";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { HashRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 
 import Index from "./pages/Index";
@@ -32,9 +32,16 @@ import ContactPage from "./pages/Contact";
 import Chat from "./components/chat/Chat";
 import ChatLauncher from "./components/chat/ChatLauncher";
 import AuthRedirectHandler from "./components/AuthRedirectHandler";
+import ContentLandingPage from "./pages/ContentLandingPage";
+import PropertyCategoryPage from "./pages/PropertyCategoryPage";
 
 
 const queryClient = new QueryClient();
+
+function LegacyAdminRedirect() {
+  const location = useLocation();
+  return <Navigate to={`${location.pathname.replace(/^\/admin/, "/staff")}${location.search}${location.hash}`} replace />;
+}
 
 const App = () => (
   <HelmetProvider>
@@ -43,23 +50,37 @@ const App = () => (
         <ScrollProgress />
         <Toaster />
         <Sonner />
-        <HashRouter>
+        <BrowserRouter>
           <ScrollToTop />
           <AuthRedirectHandler />
           <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/properties" element={<PropertiesPage />} />
-            <Route path="/property/:id" element={<PropertyDetailPage />} />
+            <Route path="/properties/:category" element={<PropertyCategoryPage />} />
+            <Route path="/locations/:location" element={<PropertyCategoryPage locationPage />} />
+            <Route path="/property/:slug" element={<PropertyDetailPage />} />
             <Route path="/blogs" element={<BlogsPage />} />
             <Route path="/blog/:slug" element={<BlogDetailPage />} />
+            <Route path="/our-services" element={<ContentLandingPage kind="services" />} />
+            <Route path="/services/:slug" element={<ContentLandingPage kind="service" />} />
+            <Route path="/buyers" element={<ContentLandingPage kind="audience" />} />
+            <Route path="/property-sellers" element={<ContentLandingPage kind="audience" />} />
+            <Route path="/investors" element={<ContentLandingPage kind="audience" />} />
+            <Route path="/property-developers" element={<ContentLandingPage kind="audience" />} />
+            <Route path="/diaspora-investors" element={<ContentLandingPage kind="audience" />} />
+            <Route path="/property-guides" element={<ContentLandingPage kind="guides" />} />
+            <Route path="/property-guides/:slug" element={<ContentLandingPage kind="guide" />} />
+            <Route path="/frequently-asked-questions" element={<ContentLandingPage kind="faq" />} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/chat" element={<Chat />} />
             
 
             {/* Admin Routes */}
-            <Route path="/admin/login" element={<AdminLogin />} />
-            <Route path="/admin" element={<AdminLayout />}>
+            <Route path="/admin" element={<LegacyAdminRedirect />} />
+            <Route path="/admin/*" element={<LegacyAdminRedirect />} />
+            <Route path="/staff/login" element={<AdminLogin />} />
+            <Route path="/staff" element={<AdminLayout />}>
               <Route index element={<AdminDashboard />} />
               <Route path="properties" element={<AdminProperties />} />
               <Route path="blogs" element={<AdminBlogs />} />
@@ -73,7 +94,7 @@ const App = () => (
             <Route path="*" element={<NotFound />} />
           </Routes>
           <ChatLauncher />
-        </HashRouter>
+        </BrowserRouter>
         <BackToTop />
       </TooltipProvider>
     </QueryClientProvider>

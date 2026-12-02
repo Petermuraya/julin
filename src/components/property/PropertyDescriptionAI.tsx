@@ -4,7 +4,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Sparkles, Copy, RefreshCw, CheckCircle } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { backend } from '@/lib/backend';
 import { toast } from 'sonner';
 
 interface PropertyDescriptionAIProps {
@@ -37,7 +37,7 @@ export const PropertyDescriptionAI: React.FC<PropertyDescriptionAIProps> = ({
 
     setIsGenerating(true);
     try {
-      const { data, error } = await supabase.functions.invoke('chat', {
+      const { data, error } = await backend.functions.invoke('chat', {
         body: {
           type: 'generate_description',
           propertyDetails: propertyDetails.trim(),

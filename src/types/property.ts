@@ -12,7 +12,9 @@ export type PropertyForm = {
   latitude: string;
   longitude: string;
   bathrooms: string;
-  
+  seo_title: string;
+  seo_description: string;
+  noindex: boolean;
 };
 
 export type Property = {
@@ -29,7 +31,6 @@ export type Property = {
   video_url: string | null;
   latitude: number;
   longitude: number;
-  bedrooms?: number;
   bathrooms?: number;
   
   status: "available" | "pending" | "sold";
@@ -37,7 +38,20 @@ export type Property = {
   updated_at: string;
   is_admin_property?: boolean;
   county?: string;
-  amenities?: string[];
+  amenities?: string[] | null;
   is_verified?: boolean;
   image_url?: string;
+  is_demo?: boolean;
+  seo_slug?: string | null;
+  reference?: string | null;
+  listing_purpose?: "sale" | "rent";
+  bedrooms?: number | null;
+  canonical_url?: string | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
+  noindex?: boolean;
+  source_url?: string | null;
+  source_name?: string | null;
+  image_disclaimer?: string | null;
+  legacy_slugs?: string[];
 };

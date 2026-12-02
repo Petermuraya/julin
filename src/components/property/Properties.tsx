@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import PropertyCard from "./PropertyCard";
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 import { Button } from "@/components/ui/button";
 import { ArrowRight } from "lucide-react";
 
@@ -18,12 +18,12 @@ const Properties = () => {
     setLoading(true);
     setError(null);
     try {
-      const { data, error } = await supabase
+      const { data, error } = await backend
         .from("properties")
         .select("*")
         .eq("status", "available")
         .order("created_at", { ascending: false })
-        .limit(6);
+        .limit(8);
 
       if (error) throw error;
 
@@ -50,7 +50,7 @@ const Properties = () => {
     fetchProperties();
 
     // Set up real-time subscription for properties
-    const channel = supabase
+    const channel = backend
       .channel("properties-realtime")
       .on(
         "postgres_changes",
@@ -68,7 +68,7 @@ const Properties = () => {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      backend.removeChannel(channel);
     };
   }, []);
 
@@ -83,7 +83,7 @@ const Properties = () => {
             Discover Our Properties
           </h2>
           <p className="text-muted-foreground max-w-2xl mx-auto">
-            Explore verified properties. Click on a property to view details or contact the seller directly.
+            Explore available properties. Open a listing to view details and send an enquiry.
           </p>
         </div>
 

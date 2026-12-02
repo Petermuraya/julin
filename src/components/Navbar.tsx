@@ -853,6 +853,7 @@ export default function Navbar() {
   const isMobile = useBreakpoint(MOBILE_BREAKPOINT);
   const isScrolled = useScrollDetection(SCROLL_THRESHOLD);
   const location = useLocation();
+  const isHomepage = location.pathname === "/";
   const { scrollProgress, estimatedReadingTime } = useScrollProgress();
 
   const isActive = useCallback((to: string) => {
@@ -868,10 +869,7 @@ export default function Navbar() {
     setIsMenuOpen(false);
   }, []);
 
-  const navHeight = isScrolled ? "h-16" : "h-20";
-  const logoHeight = isScrolled
-    ? "h-12 sm:h-14 md:h-16 lg:h-20"
-    : "h-16 sm:h-20 md:h-24 lg:h-28";
+  const navHeight = isScrolled ? "h-16" : "h-[4.5rem]";
 
   useLayoutEffect(() => {
     if (isMenuOpen) {
@@ -893,39 +891,34 @@ export default function Navbar() {
         <motion.div
           animate={{
             backdropFilter: isScrolled ? "blur(20px)" : "blur(10px)",
-            backgroundColor: isScrolled 
-              ? "rgba(var(--background-rgb), 0.85)" 
-              : "rgba(var(--background-rgb), 0.7)",
+            backgroundColor: isScrolled
+              ? "rgba(248, 249, 252, 0.94)"
+              : isHomepage ? "rgba(248, 249, 252, 0.72)" : "rgba(248, 249, 252, 0.9)",
             boxShadow: isScrolled 
-              ? "0 10px 30px rgba(0,0,0,0.15), 0 0 0 1px rgba(var(--border-rgb), 0.1)" 
+              ? "0 10px 30px rgba(8, 26, 64, 0.13), 0 0 0 1px rgba(8, 26, 64, 0.08)"
               : "0 4px 12px rgba(0,0,0,0.05)",
           }}
-          className={`relative border-b border-border/40 transition-all duration-300 ${navHeight}`}
+          className={`relative border-b border-border/50 transition-all duration-300 ${navHeight}`}
         >
-          <div className="container mx-auto px-4 sm:px-6 h-full">
+          <div className="container mx-auto px-4 sm:px-6 lg:px-8 h-full max-w-7xl">
             <div className="flex items-center justify-between h-full">
               <div className="flex-shrink-0">
                 <Link
                   to="/"
-                  aria-label="Julin Real Estate - Home"
-                  className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring 
-                           focus-visible:ring-offset-2 rounded-lg inline-block bg-transparent"
+                  aria-label="Numero Ventures Ltd. - Home"
+                  className="group flex items-center gap-2.5 rounded-xl px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
                   <motion.img
-                    src={import.meta.env.BASE_URL + 'logo.png'}
-                    alt="Julin Real Estate Logo"
-                    className={`${logoHeight} w-auto object-contain transition-all duration-300`}
-                    width={160}
-                    height={64}
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
+                    src={`${import.meta.env.BASE_URL}numero-ventures-logo.webp`}
+                    alt="Numero Ventures Ltd. Logo"
+                    className="h-12 w-12 rounded-full object-cover shadow-sm ring-2 ring-[#77102b]/15 transition-transform duration-200 group-hover:scale-[1.03] sm:h-[3.25rem] sm:w-[3.25rem]"
+                    width={52}
+                    height={52}
                     loading="eager"
-                    onError={(e) => {
-                      const target = e.target as HTMLImageElement;
-                      target.style.display = 'none';
-                      console.error('Failed to load logo image');
-                    }}
+                    fetchPriority="high"
+                    decoding="async"
                   />
+                  <span className="font-display text-base font-bold tracking-tight text-foreground sm:text-lg">Numero Ventures LTD</span>
                 </Link>
               </div>
 

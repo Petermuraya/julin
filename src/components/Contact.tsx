@@ -1,13 +1,12 @@
 import { useState, FormEvent } from "react";
-import { Phone, Mail, MapPin, Clock, Send, CheckCircle, AlertCircle, Loader, MessageCircle } from "lucide-react";
+import { Mail, CheckCircle, AlertCircle, Loader, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { generateWhatsAppLink } from "@/lib/whatsapp";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 import useInView from "@/hooks/use-in-view";
 
 interface ContactInfo {
@@ -40,32 +39,11 @@ const Contact = () => {
   const formRef = useInView<HTMLDivElement>();
   const contactInfo: ContactInfo[] = [
     {
-      icon: Phone,
-      label: "Phone",
-      value: "+254725671504",
-      href: "tel:+254725671504",
-      description: "Call us anytime",
-    },
-    {
       icon: Mail,
-      label: "Email",
-      value: "juliusmurigi90@gmail.com",
-      href: "mailto:juliusmurigi90@gmail.com",
-      description: "Response within 24 hours",
-    },
-    {
-      icon: MapPin,
-      label: "Office Location",
-      value: "Nairobi, Kenya",
-      href: "https://maps.google.com/?q=Nairobi+Kenya",
-      description: "Visit our headquarters",
-    },
-    {
-      icon: Clock,
-      label: "Working Hours",
-      value: "Mon - Sat: 8AM - 6PM",
-      href: "#",
-      description: "Sunday: 10AM - 4PM",
+      label: "Contact Numero Ventures",
+      value: "Send an enquiry using the form",
+      href: "#contact-form",
+      description: "Share your question or property interest.",
     },
   ];
 
@@ -89,7 +67,7 @@ const Contact = () => {
           </h2>
 
           <p className="text-muted-foreground text-base md:text-lg leading-relaxed">
-            Have questions about properties or need real estate support? Reach out to our expert team.
+            Have questions about properties or need support? Send the team an enquiry.
             We're here to help with any inquiry.
           </p>
         </div>
@@ -137,7 +115,7 @@ const Contact = () => {
               <ul className="space-y-3">
                 <li className="flex items-start gap-2 text-sm text-slate-600">
                   <span className="w-1.5 h-1.5 bg-primary rounded-full mt-2 flex-shrink-0"></span>
-                  <span>24/7 Real Estate Support</span>
+                  <span>Property enquiry support</span>
                 </li>
                 <li className="flex items-start gap-2 text-sm text-slate-600">
                   <span className="w-1.5 h-1.5 bg-primary rounded-full mt-2 flex-shrink-0"></span>
@@ -145,22 +123,21 @@ const Contact = () => {
                 </li>
                 <li className="flex items-start gap-2 text-sm text-slate-600">
                   <span className="w-1.5 h-1.5 bg-primary rounded-full mt-2 flex-shrink-0"></span>
-                  <span>Verified Listings</span>
+                  <span>Property listing information</span>
                 </li>
               </ul>
             </div>
           </div>
 
           {/* Contact Form */}
-          <div className="lg:col-span-2">
+            <div id="contact-form" className="lg:col-span-2">
             <div
               ref={formRef.ref as React.RefObject<HTMLDivElement>}
               className={`bg-white rounded-3xl p-8 md:p-10 shadow-xl border border-slate-100 transition-all duration-700 ${formRef.inView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'}`}
             >
               <h3 className="font-display text-2xl md:text-3xl font-bold text-slate-900 mb-2">Send Us a Message</h3>
               <p className="text-slate-600 mb-8 text-sm md:text-base">
-                Fill in your details below. We'll save your inquiry and you'll be redirected to WhatsApp 
-                to continue the conversation.
+                Fill in your details below. Your enquiry will be saved for the team to follow up.
               </p>
               <ContactForm />
             </div>
@@ -186,7 +163,6 @@ const ContactForm = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
-  const ADMIN_PHONE = "+254725671504";
 
   const validateForm = (): boolean => {
     const newErrors: FormErrors = {};
@@ -242,59 +218,28 @@ const ContactForm = () => {
     setIsSubmitting(true);
 
     try {
-      // Save to Supabase using direct API call
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/contact_submissions`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "",
-          },
-          body: JSON.stringify({
-            name: formData.name.trim(),
-            phone: formData.phone.trim(),
-            email: formData.email.trim(),
-            message: formData.message.trim(),
-            subject: formData.subject || "General Inquiry",
-            inquiry_type: formData.inquiryType || "general",
-            status: "new",
-          }),
-        }
-      );
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        console.error("Supabase error:", errorData);
-        throw new Error("Failed to save message");
-      }
+      const { error } = await backend.from("contact_submissions").insert({
+        name: formData.name.trim(),
+        phone: formData.phone.trim(),
+        email: formData.email.trim(),
+        message: formData.message.trim(),
+        subject: formData.subject || "General Inquiry",
+        inquiry_type: formData.inquiryType || "general",
+        status: "new",
+      });
+      if (error) throw error;
 
       // Show success message
       toast({
         title: "Success!",
-        description: "Your message has been saved. Redirecting to WhatsApp...",
+        description: "Your enquiry has been saved for follow-up.",
         variant: "default",
       });
 
       setIsSuccess(true);
 
-      // Create concise WhatsApp message
-      const whatsappMessage = `Hi! I'm reaching out about: ${formData.message.substring(0, 100)}${formData.message.length > 100 ? "..." : ""}%0A%0AYou can reach me at: ${formData.phone}`;
-      const link = generateWhatsAppLink(ADMIN_PHONE, whatsappMessage);
-
-      // Redirect after a short delay
-      setTimeout(() => {
-        window.open(link, "_blank");
-        // Reset form
-        setFormData({
-          name: "",
-          phone: "",
-          email: "",
-          message: "",
-          inquiryType: "general",
-        });
-        setIsSuccess(false);
-      }, 1000);
+      setFormData({ name: "", phone: "", email: "", message: "", inquiryType: "general" });
+      window.setTimeout(() => setIsSuccess(false), 3000);
     } catch (error) {
       console.error("Form submission error:", error);
       toast({
@@ -457,7 +402,7 @@ const ContactForm = () => {
         ) : (
           <>
             <MessageCircle className="h-5 w-5" />
-            <span>Send and WhatsApp</span>
+            <span>Send enquiry</span>
           </>
         )}
       </Button>

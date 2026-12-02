@@ -1,4 +1,4 @@
-import { Helmet } from "react-helmet-async";
+import { Seo } from "@/components/Seo";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import About from "@/components/About";
@@ -6,23 +6,7 @@ import About from "@/components/About";
 const AboutPage = () => {
   return (
     <>
-      <Helmet>
-        <title>About — Julin Real Estate</title>
-        <meta
-          name="description"
-          content="About Julin Real Estate — trusted property listings and verified sellers in Kenya."
-        />
-        <meta name="robots" content="index, follow" />
-        <link rel="canonical" href={`${import.meta.env.BASE_URL}about`} />
-
-        {/* Preconnect and load fonts efficiently */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Great+Vibes&display=swap"
-          rel="stylesheet"
-        />
-      </Helmet>
+      <Seo title="About Numero Ventures Ltd. | Kenya Property Sales and Marketing" description="Learn about Numero Ventures Ltd. and its focus on property sales, marketing, listing promotion and buyer enquiries in Kenya." path="/about" />
 
       <div className="flex flex-col min-h-screen font-sans text-gray-900 bg-gray-50">
         {/* Navbar */}

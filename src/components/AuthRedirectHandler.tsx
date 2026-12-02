@@ -9,11 +9,11 @@ const AuthRedirectHandler: React.FC = () => {
   const prevUserRef = useRef<typeof user>(null);
 
   useEffect(() => {
-    // Only fire when user transitions from null -> non-null
+    // Keep authenticated users on the public route they requested. Only send an
+    // existing admin session from the staff sign-in screen to the dashboard.
     if (!prevUserRef.current && user) {
-      // If user is admin, ensure they land in the admin dashboard
-      if (isAdmin && !location.pathname.startsWith("/admin")) {
-        navigate("/admin", { replace: true });
+      if (isAdmin && location.pathname === "/staff/login") {
+        navigate("/staff", { replace: true });
       }
     }
 

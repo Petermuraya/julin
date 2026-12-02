@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { MapPin, Navigation, Upload, X, Video, Sparkles } from "lucide-react";
 import { PropertyForm as PropertyFormType } from "@/types/property";
 import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 import { toast } from "@/components/ui/use-toast";
 
 interface PropertyFormProps {
@@ -71,7 +71,7 @@ export const PropertyForm = ({
         showResidentialFields && form.bathrooms && `${form.bathrooms} bathroom${Number(form.bathrooms) > 1 ? 's' : ''}`,
       ].filter(Boolean).join(', ');
 
-      const { data, error } = await supabase.functions.invoke('chat', {
+      const { data, error } = await backend.functions.invoke('chat', {
         body: {
           type: 'generate_description',
           propertyDetails,
@@ -182,6 +182,18 @@ export const PropertyForm = ({
           className="min-h-24"
         />
       </div>
+
+      <section className="space-y-3 rounded-lg border p-4" aria-labelledby="property-seo-heading">
+        <div>
+          <h3 id="property-seo-heading" className="font-semibold">Search and sharing</h3>
+          <p className="text-xs text-muted-foreground">These fields control the listing title and description shown in search and link previews.</p>
+        </div>
+        <Input aria-label="SEO title" placeholder="SEO title (optional)" value={form.seo_title} onChange={(e) => setForm((f) => ({ ...f, seo_title: e.target.value }))} maxLength={70} />
+        <p className="text-xs text-muted-foreground">{form.seo_title.length}/70 characters</p>
+        <Textarea aria-label="SEO description" placeholder="Search description (optional)" value={form.seo_description} onChange={(e) => setForm((f) => ({ ...f, seo_description: e.target.value }))} maxLength={170} rows={3} />
+        <p className="text-xs text-muted-foreground">{form.seo_description.length}/170 characters</p>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.noindex} onChange={(e) => setForm((f) => ({ ...f, noindex: e.target.checked }))} /> Keep this listing out of search results</label>
+      </section>
 
       <div className="grid grid-cols-2 gap-4">
         <Input

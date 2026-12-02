@@ -35,7 +35,7 @@ export default function StatsGrid({ counts }: StatsGridProps) {
             <p className="text-sm font-medium text-muted-foreground">Pending Submissions</p>
             <p className="text-3xl font-bold text-foreground mt-2">{counts.submissions}</p>
             <Button asChild size="sm" variant="ghost" className="mt-3 h-auto p-0 text-xs text-primary">
-              <Link to="/admin/submissions" className="inline-flex items-center gap-1">
+              <Link to="/staff/submissions" className="inline-flex items-center gap-1">
                 Review submissions <ArrowRight size={14} />
               </Link>
             </Button>
@@ -53,7 +53,7 @@ export default function StatsGrid({ counts }: StatsGridProps) {
             <p className="text-sm font-medium text-muted-foreground">Buyer Inquiries</p>
             <p className="text-3xl font-bold text-foreground mt-2">{counts.inquiries}</p>
             <Button asChild size="sm" variant="ghost" className="mt-3 h-auto p-0 text-xs text-primary">
-              <Link to="/admin/inquiries" className="inline-flex items-center gap-1">
+              <Link to="/staff/inquiries" className="inline-flex items-center gap-1">
                 View leads <ArrowRight size={14} />
               </Link>
             </Button>

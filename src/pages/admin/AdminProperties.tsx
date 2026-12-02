@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchWithTimeout } from '@/lib/utils';
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 import { toast } from "@/components/ui/use-toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -13,9 +12,6 @@ import { AdminPropertiesFilters } from "@/components/admin/AdminPropertiesFilter
 import { AdminPropertiesTable } from "@/components/admin/AdminPropertiesTable";
 import { PropertyForm as PropertyFormType, Property } from "@/types/property";
 import Reveal from "@/components/ui/Reveal";
-
-// Read Supabase URL from environment; do not hardcode in source.
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? "";
 
 const emptyForm: PropertyFormType = {
   title: "",
@@ -31,6 +27,9 @@ const emptyForm: PropertyFormType = {
   latitude: "",
   longitude: "",
   bathrooms: "",
+  seo_title: "",
+  seo_description: "",
+  noindex: false,
 };
 
 const AdminProperties = () => {
@@ -75,15 +74,8 @@ const AdminProperties = () => {
   useEffect(() => {
     const fetchMapToken = async () => {
       try {
-        const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-        const response = await fetchWithTimeout(`${SUPABASE_URL}/functions/v1/get-mapbox-token`, {
-          headers: {
-            'Content-Type': 'application/json',
-            apikey: SUPABASE_PUBLISHABLE_KEY,
-            Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
-          }
-        }, 10000);
-        const data = await response.json();
+        const { data, error } = await backend.functions.invoke('get-mapbox-token', { body: {} });
+        if (error) throw error;
         if (data.token) {
           setMapToken(data.token);
         }
@@ -169,7 +161,7 @@ const AdminProperties = () => {
 
   const loadProperties = async () => {
     setLoading(true);
-    const { data, error } = await supabase
+    const { data, error } = await backend
       .from("properties")
       .select("*")
       .order("created_at", { ascending: false });
@@ -180,7 +172,7 @@ const AdminProperties = () => {
 
   const updateStatus = async (id: string, status: "available" | "pending" | "sold") => {
     try {
-      await supabase.from("properties").update({ status }).eq("id", id);
+      await backend.from("properties").update({ status }).eq("id", id);
       setProperties((p) => p.map((x) => (x.id === id ? { ...x, status } : x)));
     } catch (err) {
       console.error(err);
@@ -301,7 +293,7 @@ const AdminProperties = () => {
     const title = property.title;
     const price = `KES ${Number(property.price || 0).toLocaleString()}`;
     const location = property.location || "Kenya";
-    const propertyUrl = `https://julina.co.ke/properties/${property.id}`;
+    const propertyUrl = `${window.location.origin}${import.meta.env.BASE_URL}#/property/${property.id}`;
     const imageUrl = property.images?.[0] || "";
 
     return {
@@ -375,7 +367,7 @@ const AdminProperties = () => {
       const fileExt = file.name.split(".").pop();
       const fileName = `${propertyId}/videos/${Date.now()}-${i}.${fileExt}`;
 
-      const { error: uploadError } = await supabase.storage
+      const { data: uploadedFile, error: uploadError } = await backend.storage
         .from("property-images") // Using same bucket for simplicity
         .upload(fileName, file, { cacheControl: "3600", upsert: false });
 
@@ -384,7 +376,7 @@ const AdminProperties = () => {
         throw new Error(`Failed to upload ${file.name}: ${uploadError.message}`);
       }
 
-      const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/property-images/${fileName}`;
+      const publicUrl = backend.storage.from('property-images').getPublicUrl(uploadedFile?.path || fileName).data.publicUrl;
       uploadedUrls.push(publicUrl);
     }
 
@@ -401,7 +393,7 @@ const AdminProperties = () => {
       const fileExt = file.name.split(".").pop();
       const fileName = `${propertyId}/images/${Date.now()}-${i}.${fileExt}`;
 
-      const { error: uploadError } = await supabase.storage
+      const { data: uploadedFile, error: uploadError } = await backend.storage
         .from("property-images")
         .upload(fileName, file, { cacheControl: "3600", upsert: false });
 
@@ -410,7 +402,7 @@ const AdminProperties = () => {
         throw new Error(`Failed to upload ${file.name}: ${uploadError.message}`);
       }
 
-      const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/property-images/${fileName}`;
+      const publicUrl = backend.storage.from('property-images').getPublicUrl(uploadedFile?.path || fileName).data.publicUrl;
       uploadedUrls.push(publicUrl);
     }
 
@@ -448,6 +440,9 @@ const AdminProperties = () => {
       latitude: property.latitude?.toString() || "",
       longitude: property.longitude?.toString() || "",
       bathrooms: property.bathrooms?.toString() || "",
+      seo_title: property.seo_title || "",
+      seo_description: property.seo_description || "",
+      noindex: !!property.noindex,
       
     });
     setExistingImages(property.images || []);
@@ -498,7 +493,7 @@ const AdminProperties = () => {
       try {
         if (!descriptionToUse && form.title.trim()) {
           // Give the AI function a short timeout so a slow AI endpoint doesn't block saving forever.
-          const aiPromise = supabase.functions.invoke('chat', {
+          const aiPromise = backend.functions.invoke('chat', {
             body: { type: 'enhance_description', title: form.title.trim(), description: form.description, isAdmin: true }
           });
 
@@ -545,6 +540,9 @@ const AdminProperties = () => {
         latitude: form.latitude ? Number(form.latitude) : null,
         longitude: form.longitude ? Number(form.longitude) : null,
         bathrooms: form.bathrooms ? Number(form.bathrooms) : null,
+        seo_title: form.seo_title.trim() || null,
+        seo_description: form.seo_description.trim() || null,
+        noindex: form.noindex,
         
         is_admin_property: true,
         updated_at: new Date().toISOString(),
@@ -561,7 +559,7 @@ const AdminProperties = () => {
           videoUrls = [...videoUrls, ...uploadedVideoUrls];
         }
 
-        const { error } = await supabase
+        const { error } = await backend
           .from("properties")
           .update({
             ...propertyData,
@@ -583,7 +581,7 @@ const AdminProperties = () => {
         toast({ title: "Success", description: "Property updated successfully." });
       } else {
         // CREATE new property
-        const { data: newProperty, error: insertError } = await supabase
+        const { data: newProperty, error: insertError } = await backend
           .from("properties")
           .insert({
             ...propertyData,
@@ -610,7 +608,7 @@ const AdminProperties = () => {
 
         // Update with uploaded media URLs
         if ((useUpload && files.length > 0) || (useUpload && videoFiles.length > 0)) {
-          const { error: updateError } = await supabase
+          const { error: updateError } = await backend
             .from("properties")
             .update({
               images: imageUrls.length > 0 ? imageUrls : null,
@@ -661,11 +659,11 @@ const AdminProperties = () => {
           .filter(Boolean);
 
         if (filePaths.length > 0) {
-          await supabase.storage.from("property-images").remove(filePaths);
+          await backend.storage.from("property-images").remove(filePaths);
         }
       }
 
-      const { error } = await supabase.from("properties").delete().eq("id", id);
+      const { error } = await backend.from("properties").delete().eq("id", id);
       if (error) throw error;
 
       setProperties((p) => p.filter((x) => x.id !== id));
@@ -695,12 +693,12 @@ const AdminProperties = () => {
             .filter(Boolean);
 
           if (filePaths.length > 0) {
-            await supabase.storage.from("property-images").remove(filePaths);
+            await backend.storage.from("property-images").remove(filePaths);
           }
         }
       }
 
-      const { error } = await supabase
+      const { error } = await backend
         .from("properties")
         .delete()
         .in("id", selectedProperties);
@@ -723,7 +721,7 @@ const AdminProperties = () => {
     try {
       setLoading(true);
 
-      const { error } = await supabase
+      const { error } = await backend
         .from("properties")
         .update({ status, updated_at: new Date().toISOString() })
         .in("id", selectedProperties);

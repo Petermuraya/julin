@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, LineChart, Line, CartesianGrid } from "recharts";
 
@@ -11,10 +11,10 @@ export default function RealtimeCharts() {
   const fetchCounts = async () => {
     try {
       const [pRes, sRes, iRes, vRes] = await Promise.all([
-        supabase.from("properties").select("id", { count: "exact" }),
-        supabase.from("property_submissions").select("id", { count: "exact" }),
-        supabase.from("buyer_inquiries").select("id", { count: "exact" }),
-        supabase.from("properties").select("id", { count: "exact" }).eq("is_verified", true),
+        backend.from("properties").select("id", { count: "exact" }),
+        backend.from("property_submissions").select("id", { count: "exact" }),
+        backend.from("buyer_inquiries").select("id", { count: "exact" }),
+        backend.from("properties").select("id", { count: "exact" }).eq("is_verified", true),
       ]);
 
       setCounts({
@@ -31,7 +31,7 @@ export default function RealtimeCharts() {
   useEffect(() => {
     fetchCounts();
 
-    const channel = supabase
+    const channel = backend
       .channel("realtime-admin-charts")
       .on("postgres_changes", { event: "*", schema: "public", table: "properties" }, () => fetchCounts())
       .on("postgres_changes", { event: "*", schema: "public", table: "property_submissions" }, () => fetchCounts())
@@ -39,7 +39,7 @@ export default function RealtimeCharts() {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      backend.removeChannel(channel);
     };
   }, []);
 

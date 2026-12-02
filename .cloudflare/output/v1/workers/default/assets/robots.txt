@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /search
+Disallow: /*?sort=
+Disallow: /*?page=
+
+Sitemap: https://numeroventureltd.co.ke/sitemap.xml

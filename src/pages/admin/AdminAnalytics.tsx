@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 import { ChartContainer, ChartTooltipContent, ChartLegendContent } from "@/components/ui/chart";
 import * as Recharts from "recharts";
 import { Spinner } from "@/components/ui/spinner";
@@ -35,7 +35,7 @@ export default function AdminAnalytics() {
     setLoading(true);
     try {
       const since = new Date(Date.now() - ranges[range] * 24 * 60 * 60 * 1000).toISOString();
-      const { data, error } = await supabase
+      const { data, error } = await backend
         .from("page_views")
         .select("id,path,url,referrer,user_agent,created_at")
         .gte("created_at", since)

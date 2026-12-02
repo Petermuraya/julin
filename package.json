@@ -1,22 +1,23 @@
 {
   "name": "vite_react_shadcn_ts",
-  "homepage": "https://petermuraya.github.io/julin/",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev.mjs",
     "test": "vitest",
     "test:unit": "vitest",
-    "test:supabase": "node scripts/test-supabase.mjs",
     "start:server": "node server/index.mjs",
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
-    "deploy": "gh-pages -d dist"
+    "dev:web": "vite --host 0.0.0.0",
+    "dev:api": "node server/index.mjs"
   },
   "dependencies": {
+    "@heroicons/react": "^2.0.18",
+    "@hono/node-server": "^2.1.11",
     "@hookform/resolvers": "^3.10.0",
     "@radix-ui/react-accordion": "^1.2.11",
     "@radix-ui/react-alert-dialog": "^1.1.14",
@@ -45,7 +46,6 @@
     "@radix-ui/react-toggle": "^1.1.9",
     "@radix-ui/react-toggle-group": "^1.1.10",
     "@radix-ui/react-tooltip": "^1.2.7",
-    "@supabase/supabase-js": "^2.87.1",
     "@tanstack/react-query": "^5.83.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -55,7 +55,7 @@
     "embla-carousel-react": "^8.6.0",
     "express": "^4.18.2",
     "framer-motion": "^12.23.26",
-    "@heroicons/react": "^2.0.18",
+    "hono": "^4.13.23",
     "input-otp": "^1.4.2",
     "jsdom": "^27.3.0",
     "lucide-react": "^0.462.0",
@@ -80,6 +80,7 @@
     "dompurify": "^2.5.8"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0-rc.8",
     "@eslint/js": "^9.32.0",
     "@tailwindcss/typography": "^0.5.16",
     "@testing-library/jest-dom": "^6.0.1",
@@ -89,18 +90,22 @@
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react-swc": "^3.11.0",
     "autoprefixer": "^10.4.21",
+    "cf": "^1.0.0-rc.7",
+    "concurrently": "^10.0.7",
     "dotenv": "^16.4.1",
     "eslint": "^9.32.0",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
-    "gh-pages": "^6.3.0",
     "globals": "^15.15.0",
     "lovable-tagger": "^1.1.13",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.38.0",
-    "vite": "^5.4.19",
+    "vite": "^7.3.8",
     "vitest": "^1.1.6"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

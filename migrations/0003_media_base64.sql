@@ -1,0 +1,1 @@
+ALTER TABLE media ADD COLUMN body_base64 TEXT;

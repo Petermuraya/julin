@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { Helmet } from "react-helmet-async";
-// @ts-nocheck
-import { supabase } from "@/integrations/supabase/client";
+import { useParams, useNavigate, Link } from "react-router-dom";
+import { backend } from "@/lib/backend";
+import { Seo, canonicalUrl } from "@/components/Seo";
+import { propertySlug, slugify } from "@/lib/propertySeo";
+import type { Property as PropertyRecord } from "@/types/property";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -11,22 +12,10 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatPhoneForWhatsApp, generateWhatsAppLink } from "@/lib/whatsapp";
 
-interface Property {
-  id: string;
-  title: string;
-  description: string;
-  price: number;
-  property_type: string;
-  location: string;
-  seller_name: string;
-  seller_phone: string;
-  image?: string;
-  created_at: string;
-  updated_at: string;
-}
+type Property = PropertyRecord & { image?: string };
 
 const  PropertyDetailPage = () => {
-  const { id } = useParams();
+  const { slug: id } = useParams();
   const navigate = useNavigate();
   const [property, setProperty] = useState<Property | null>(null);
   const [loading, setLoading] = useState(true);
@@ -46,27 +35,49 @@ const  PropertyDetailPage = () => {
       }
 
       try {
-        const { data, error: fetchError } = await supabase
+        const requested = id.toLowerCase();
+        // Use the same public D1-backed data endpoint as the listing cards. The separate
+        // detail endpoint can be stale across deployments, while the card query is current.
+        const { data: slugMatch, error: slugError } = await backend
           .from("properties")
           .select("*")
-          .eq("id", id)
-          .eq("status", "available")
-          .single();
+          .eq("seo_slug", id)
+          .maybeSingle();
+        if (slugError) throw slugError;
+        let data = slugMatch;
 
-        if (fetchError) throw fetchError;
-        if (!data) throw new Error("Property not found");
-
-        // Resolve image
-        if (data.id) {
-          const { data: bucket } = await supabase.storage.from("properties").list();
-          const fileMap = new Map(
-            bucket?.map((f) => [f.name.split(".")[0], f.name]) || []
-          );
-          const imageUrl = fileMap.has(data.id)
-            ? supabase.storage.from("properties").getPublicUrl(fileMap.get(data.id)!).data.publicUrl
-            : "";
-          setProperty({ ...data, image: imageUrl });
+        if (!data) {
+          const { data: idMatch, error: idError } = await backend
+            .from("properties")
+            .select("*")
+            .eq("id", id)
+            .maybeSingle();
+          if (idError) throw idError;
+          data = idMatch;
         }
+
+        // Older listing links may not equal the current canonical slug; resolve them
+        // against current public listings as a last fallback.
+        if (!data) {
+          const { data: listings, error: listingsError } = await backend
+            .from("properties")
+            .select("*")
+            .eq("status", "available");
+          if (listingsError) throw listingsError;
+          const candidates = (listings || []) as Property[];
+          data = candidates.find((item) => {
+            const canonical = propertySlug(item).toLowerCase();
+            const legacy = slugify(`${item.title}-${item.location}`);
+            const aliases = (item.legacy_slugs || []).map((slug: string) => slug.toLowerCase());
+            return item.id.toLowerCase() === requested || canonical === requested ||
+              aliases.includes(requested) || requested === legacy || requested.startsWith(`${legacy}-`);
+          });
+        }
+
+        if (!data) throw new Error("Property not found");
+        const canonicalSlug = propertySlug(data);
+        if (id !== canonicalSlug) navigate(`/property/${canonicalSlug}`, { replace: true });
+        setProperty({ ...data, image: data.images?.[0] || "" });
       } catch (err) {
         console.error("Error fetching property:", err);
         setError("Failed to load property details. Please try again.");
@@ -76,7 +87,7 @@ const  PropertyDetailPage = () => {
     };
 
     fetchProperty();
-  }, [id]);
+  }, [id, navigate]);
 
   const handleContact = async () => {
     if (!buyerName || !buyerPhone || !property) return;
@@ -84,7 +95,7 @@ const  PropertyDetailPage = () => {
     setSubmitting(true);
     try {
       // Record inquiry
-      const { error: insertError } = await supabase.from("buyer_inquiries").insert({
+      const { error: insertError } = await backend.from("buyer_inquiries").insert({
         property_id: property.id,
         buyer_name: buyerName,
         buyer_phone: buyerPhone,
@@ -141,66 +152,35 @@ const  PropertyDetailPage = () => {
   }
 
   // SEO-optimized description
-  const seoDescription = property.description.substring(0, 160) || 
-    `${property.title} in ${property.location} at KES ${property.price.toLocaleString()}. Contact ${property.seller_name} for details.`;
+  const seoDescription = (property.seo_description || `${property.title} in ${property.location}. View listing details, price and property information from Numero Ventures Ltd.`).slice(0, 160);
+  const canonicalPath = `/property/${propertySlug(property)}`;
+  const propertyName = property.property_type === "apartment" ? "Apartment" : property.property_type === "house" ? "House" : property.property_type === "commercial" ? "Place" : "Place";
 
   // Structured Data (JSON-LD)
   const structuredData = {
     "@context": "https://schema.org",
-    "@type": "RealEstateProperty",
+    "@type": propertyName,
     name: property.title,
     description: property.description,
-    image: property.image,
-    price: property.price,
-    priceCurrency: "KES",
-    url: `${import.meta.env.BASE_URL}#/properties/${property.id}`,
+    image: property.images || (property.image ? [property.image] : undefined),
+    url: canonicalUrl(canonicalPath),
+    ...(property.size ? { floorSize: { "@type": "QuantitativeValue", value: property.size } } : {}),
+    ...(property.bedrooms ? { numberOfBedrooms: property.bedrooms } : {}),
+    ...(property.bathrooms ? { numberOfBathroomsTotal: property.bathrooms } : {}),
+    ...(property.price && !property.is_demo ? { offers: { "@type": "Offer", price: property.price, priceCurrency: "KES", availability: property.status === "sold" ? "https://schema.org/SoldOut" : "https://schema.org/InStock", url: canonicalUrl(canonicalPath) } } : {}),
     address: {
       "@type": "PostalAddress",
       addressLocality: property.location,
       addressCountry: "KE",
     },
-    seller: {
-      "@type": "Person",
-      name: property.seller_name,
-      telephone: property.seller_phone,
-    },
+    provider: { "@type": "Organization", name: "Numero Ventures Ltd.", url: canonicalUrl("/") },
     datePublished: new Date(property.created_at).toISOString(),
     dateModified: new Date(property.updated_at).toISOString(),
   };
 
   return (
     <>
-      <Helmet>
-        <title>{property.title} - KES {property.price.toLocaleString()} | Julin Real Estate</title>
-        <meta name="description" content={seoDescription} />
-        <meta
-          name="keywords"
-          content={`${property.property_type}, ${property.location}, Kenya, real estate, property for sale`}
-        />
-        
-        {/* Open Graph / Social Media */}
-        <meta property="og:type" content="website" />
-        <meta property="og:url" content={`${import.meta.env.BASE_URL}#/properties/${property.id}`} />
-        <meta property="og:title" content={property.title} />
-        <meta property="og:description" content={seoDescription} />
-        <meta property="og:image" content={property.image || ""} />
-        <meta property="og:site_name" content="Julin Real Estate" />
-
-        {/* Twitter */}
-        <meta property="twitter:card" content="summary_large_image" />
-        <meta property="twitter:url" content={`${import.meta.env.BASE_URL}#/properties/${property.id}`} />
-        <meta property="twitter:title" content={property.title} />
-        <meta property="twitter:description" content={seoDescription} />
-        <meta property="twitter:image" content={property.image || ""} />
-
-        {/* Canonical & Pagination */}
-        <link rel="canonical" href={`${import.meta.env.BASE_URL}#/properties/${property.id}`} />
-
-        {/* Structured Data (JSON-LD) */}
-        <script type="application/ld+json">
-          {JSON.stringify(structuredData)}
-        </script>
-      </Helmet>
+    <Seo title={property.seo_title || `${property.title} in ${property.location} | Numero Ventures Ltd.`} description={seoDescription} path={canonicalPath} image={property.image} structuredData={structuredData} noindex={!!property.noindex || !!property.is_demo || property.status !== "available"} />
 
       <div className="min-h-screen bg-slate-50 py-8 px-4">
         <div className="max-w-4xl mx-auto">
@@ -222,7 +202,7 @@ const  PropertyDetailPage = () => {
                 {property.image ? (
                   <img
                     src={property.image}
-                    alt={property.title}
+                    alt={`${property.title} — ${property.location}`}
                     loading="eager"
                     width={800}
                     height={600}
@@ -238,9 +218,9 @@ const  PropertyDetailPage = () => {
               {/* Property Info */}
               <div className="bg-white rounded-lg shadow-md p-6 mb-6">
                 <div className="mb-4">
+                  <nav aria-label="Breadcrumb" className="mb-4 text-sm text-slate-500"><a href="/">Home</a> / <a href="/properties">Properties</a> / {property.location}</nav>
                   <Badge className="bg-blue-600 hover:bg-blue-700 text-white mb-3">
-                    {property.property_type.charAt(0).toUpperCase() +
-                      property.property_type.slice(1)}
+                    {property.status === "sold" ? "Sold" : property.listing_purpose === "rent" ? "For rent" : "For sale"} · {property.property_type.charAt(0).toUpperCase() + property.property_type.slice(1)}
                   </Badge>
                   <h1 className="text-3xl font-bold text-slate-900 mb-2">
                     {property.title}
@@ -259,6 +239,9 @@ const  PropertyDetailPage = () => {
                     </svg>
                     {property.location}
                   </div>
+                  {property.reference && <p className="text-sm text-slate-500">Reference: {property.reference}</p>}
+                  {property.source_url && <p className="mt-3 text-sm text-slate-500">Market listing from <a className="text-blue-700 underline" href={property.source_url} target="_blank" rel="noreferrer">{property.source_name || "original source"}</a>. Confirm current price and availability with the listing agent.</p>}
+                  {property.image_disclaimer && <p className="mt-2 text-xs text-slate-500">{property.image_disclaimer}</p>}
                 </div>
 
                 {/* Price - Prominent */}
@@ -281,13 +264,9 @@ const  PropertyDetailPage = () => {
 
                 {/* Seller Info */}
                 <div className="bg-slate-50 rounded-md p-4">
-                  <p className="text-sm text-slate-600 mb-2">Listed by</p>
-                  <p className="text-lg font-semibold text-slate-900">
-                    {property.seller_name}
-                  </p>
-                  <p className="text-sm text-slate-600">
-                    Phone: {property.seller_phone}
-                  </p>
+                  <p className="text-sm text-slate-600 mb-2">Enquiries</p>
+                  <p className="text-lg font-semibold text-slate-900">Numero Ventures Ltd.</p>
+                  {property.seller_phone && <p className="text-sm text-slate-600">Phone: {property.seller_phone}</p>}
                 </div>
               </div>
             </div>
@@ -295,34 +274,37 @@ const  PropertyDetailPage = () => {
             {/* Right Column - Contact CTA */}
             <div className="lg:col-span-1">
               <div className="bg-white rounded-lg shadow-md p-6 sticky top-4">
-                <h2 className="text-2xl font-bold text-slate-900 mb-4">
-                  Interested?
-                </h2>
-                <p className="text-slate-600 mb-6">
-                  Connect with {property.seller_name} via WhatsApp to discuss this
-                  property.
-                </p>
-                <Button
-                  onClick={() => setOpen(true)}
-                  size="lg"
-                  className="w-full bg-green-600 hover:bg-green-700 text-white mb-3"
-                >
-                  Contact via WhatsApp
-                </Button>
-                <Button
-                  variant="outline"
-                  size="lg"
-                  className="w-full"
-                  onClick={() => {
-                    const whatsappLink = generateWhatsAppLink(
-                      formatPhoneForWhatsApp(property.seller_phone),
-                      `Hi! I'm interested in "${property.title}". Can you provide more information?`
-                    );
-                    window.open(whatsappLink, "_blank");
-                  }}
-                >
-                  Direct WhatsApp
-                </Button>
+                {property.source_url ? (
+                  <>
+                    <h2 className="text-2xl font-bold text-slate-900 mb-4">View source listing</h2>
+                    <p className="text-slate-600 mb-6">This market listing is shown as a reference. Check the original listing for current availability and contact details.</p>
+                    <Button asChild size="lg" className="w-full">
+                      <a href={property.source_url} target="_blank" rel="noreferrer">Open original listing</a>
+                    </Button>
+                  </>
+                ) : property.is_demo ? (
+                  <>
+                    <h2 className="text-2xl font-bold text-slate-900 mb-4">Sample listing</h2>
+                    <p className="text-slate-600 mb-6">This listing is illustrative. Prices and property details are fictional and availability has not been verified.</p>
+                    <Button asChild size="lg" className="w-full">
+                      <Link to="/contact">Ask about current listings</Link>
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <h2 className="text-2xl font-bold text-slate-900 mb-4">Interested?</h2>
+                    <p className="text-slate-600 mb-6">Contact Numero Ventures Ltd. to discuss this property.</p>
+                    <Button onClick={() => setOpen(true)} size="lg" className="w-full bg-green-600 hover:bg-green-700 text-white mb-3">
+                      Contact via WhatsApp
+                    </Button>
+                    <Button variant="outline" size="lg" className="w-full" onClick={() => {
+                      const whatsappLink = generateWhatsAppLink(formatPhoneForWhatsApp(property.seller_phone || ""), `Hi! I'm interested in "${property.title}". Can you provide more information?`);
+                      window.open(whatsappLink, "_blank");
+                    }}>
+                      Direct WhatsApp
+                    </Button>
+                  </>
+                )}
 
                 {/* Quick Info Cards */}
                 <div className="mt-6 space-y-3 pt-6 border-t border-slate-200">

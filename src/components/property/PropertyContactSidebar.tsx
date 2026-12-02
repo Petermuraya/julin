@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/hooks/use-toast';
 import { generateWhatsAppLink } from '@/lib/whatsapp';
-import { supabase } from '@/integrations/supabase/client';
+import { backend } from '@/lib/backend';
 
 import type { Property } from '@/types/property';
 
@@ -31,7 +31,7 @@ const PropertyContactSidebar: React.FC<Props> = ({ property }) => {
 
     setSubmitting(true);
     try {
-      const { error } = await supabase.from('buyer_inquiries').insert({
+      const { error } = await backend.from('buyer_inquiries').insert({
         property_id: property?.id,
         buyer_name: buyerName.trim(),
         buyer_phone: buyerPhone.trim(),

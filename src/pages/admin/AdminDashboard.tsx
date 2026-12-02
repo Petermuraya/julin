@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 import DashboardHeader from "@/components/admin/DashboardHeader";
 import StatsGrid from "@/components/admin/StatsGrid";
 import RecentSubmissions from "@/components/admin/RecentSubmissions";
@@ -53,13 +53,13 @@ const AdminDashboard = () => {
       setLoading(true);
       try {
         const [pRes, sRes, iRes, vRes, subsRes, inqRes, propRes] = await Promise.all([
-          supabase.from("properties").select("id", { count: "exact" }),
-          supabase.from("property_submissions").select("id", { count: "exact" }),
-          supabase.from("buyer_inquiries").select("id", { count: "exact" }),
-          supabase.from("properties").select("id", { count: "exact" }).eq("is_verified", true),
-          supabase.from("property_submissions").select("id,title,seller_name,seller_phone,price,status,images").order("created_at", { ascending: false }).limit(5),
-          supabase.from("buyer_inquiries").select("id,buyer_name,buyer_phone,property_id,message,lead_status,created_at").order("created_at", { ascending: false }).limit(5),
-          supabase.from("properties").select("id,title,location,price,status,is_verified,images").order("created_at", { ascending: false }).limit(5),
+          backend.from("properties").select("id", { count: "exact" }),
+          backend.from("property_submissions").select("id", { count: "exact" }),
+          backend.from("buyer_inquiries").select("id", { count: "exact" }),
+          backend.from("properties").select("id", { count: "exact" }).eq("is_verified", true),
+          backend.from("property_submissions").select("id,title,seller_name,seller_phone,price,status,images").order("created_at", { ascending: false }).limit(5),
+          backend.from("buyer_inquiries").select("id,buyer_name,buyer_phone,property_id,message,lead_status,created_at").order("created_at", { ascending: false }).limit(5),
+          backend.from("properties").select("id,title,location,price,status,is_verified,images").order("created_at", { ascending: false }).limit(5),
         ]);
 
         setCounts({
@@ -71,13 +71,13 @@ const AdminDashboard = () => {
 
         setRecentSubmissions((subsRes.data as Submission[]).map((s) => ({
           ...s,
-          _firstImage: s.images?.[0] ? supabase.storage.from("properties").getPublicUrl(s.images[0]).data?.publicUrl : undefined,
+          _firstImage: s.images?.[0] ? backend.storage.from("properties").getPublicUrl(s.images[0]).data?.publicUrl : undefined,
         })) || []);
 
         setRecentInquiries(inqRes.data as Inquiry[] || []);
         setRecentProperties((propRes.data as PropertySummary[]).map((p) => ({
           ...p,
-          _firstImage: p.images?.[0] ? supabase.storage.from("properties").getPublicUrl(p.images[0]).data?.publicUrl : undefined,
+          _firstImage: p.images?.[0] ? backend.storage.from("properties").getPublicUrl(p.images[0]).data?.publicUrl : undefined,
         })) || []);
       } catch (err) {
         console.error(err);
@@ -91,7 +91,7 @@ const AdminDashboard = () => {
   // --- Approve/Reject Handlers ---
   const handleApprove = async (submission: Submission) => {
     try {
-      const { data, error } = await supabase.from("properties").insert([{
+      const { data, error } = await backend.from("properties").insert([{
         title: submission.title,
         description: submission.description || null,
         property_type: (submission.property_type || "land") as "land" | "plot" | "house" | "apartment" | "commercial",
@@ -105,7 +105,7 @@ const AdminDashboard = () => {
       }]).select().single();
       if (error) throw error;
 
-      await supabase.from("property_submissions").update({ status: "approved", created_property_id: data.id, reviewed_at: new Date().toISOString() }).eq("id", submission.id);
+      await backend.from("property_submissions").update({ status: "approved", created_property_id: data.id, reviewed_at: new Date().toISOString() }).eq("id", submission.id);
       setCounts((c) => ({ ...c, properties: c.properties + 1 }));
       toast({ title: "Approved", description: "Submission approved and published.", variant: "default" });
     } catch (err: unknown) {
@@ -116,7 +116,7 @@ const AdminDashboard = () => {
 
   const handleReject = async (submission: Submission) => {
     try {
-      await supabase.from("property_submissions").update({ status: "rejected", reviewed_at: new Date().toISOString() }).eq("id", submission.id);
+      await backend.from("property_submissions").update({ status: "rejected", reviewed_at: new Date().toISOString() }).eq("id", submission.id);
       toast({ title: "Rejected", description: "Submission rejected.", variant: "default" });
     } catch (err: unknown) {
       console.error(err);

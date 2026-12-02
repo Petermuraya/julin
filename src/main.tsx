@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
 import { AuthProvider } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import { backend } from "@/lib/backend";
 
 createRoot(document.getElementById("root")!).render(
   <AuthProvider>
@@ -10,13 +10,16 @@ createRoot(document.getElementById("root")!).render(
   </AuthProvider>
 );
 
-// Page view logging: record simple page view rows to Supabase `page_views` table
+// Remove the server-rendered crawlable content once the interactive app mounts.
+requestAnimationFrame(() => document.getElementById("seo-prerender")?.remove());
+
+// Page view logging: record simple page view rows to Hono API `page_views` table
 // Uses anon key and public table; the table should be created (migration added).
 function setupPageViewLogging() {
   const sendView = async () => {
     try {
       // keep payload minimal and avoid storing IP addresses here
-      await supabase.from('page_views').insert({
+      await backend.from('page_views').insert({
         path: location.pathname,
         url: location.href,
         referrer: document.referrer || null,
@@ -56,6 +59,10 @@ if (!import.meta.env.DEV && typeof navigator !== 'undefined' && 'serviceWorker' 
   window.addEventListener('load', () => {
     // Use Vite's base URL so registration works when deployed under a subpath
     const swUrl = `${import.meta.env.BASE_URL}sw.js`;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    if (hadController) {
+      navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload(), { once: true });
+    }
     navigator.serviceWorker.register(swUrl).then((reg) => {
       console.log('Service worker registered:', reg.scope);
     }).catch((err) => {

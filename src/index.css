@@ -15,7 +15,7 @@
     --popover: 0 0% 100%;
     --popover-foreground: 222 47% 11%;
 
-    --primary: 217 91% 40%;
+    --primary: 356 83% 40%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 210 40% 96%;
@@ -24,7 +24,7 @@
     --muted: 210 40% 96%;
     --muted-foreground: 215 16% 47%;
 
-    --accent: 199 89% 48%;
+    --accent: 356 83% 40%;
     --accent-foreground: 0 0% 100%;
 
     --destructive: 0 84% 60%;
@@ -32,28 +32,28 @@
 
     --border: 214 32% 91%;
     --input: 214 32% 91%;
-    --ring: 217 91% 40%;
+    --ring: 356 83% 40%;
 
     --radius: 0.75rem;
 
     /* Custom tokens */
-    --navy: 222 47% 11%;
-    --navy-light: 217 33% 17%;
-    --sky: 199 89% 48%;
-    --sky-light: 199 89% 65%;
-    --gold: 45 93% 47%;
+    --navy: 222 72% 17%;
+    --navy-light: 222 57% 25%;
+    --sky: 215 67% 35%;
+    --sky-light: 213 72% 55%;
+    --gold: 35 88% 52%;
 
     /* Gradients */
-    --gradient-hero: linear-gradient(135deg, hsl(217 91% 40%) 0%, hsl(222 47% 11%) 100%);
+    --gradient-hero: linear-gradient(135deg, hsl(356 83% 40%) 0%, hsl(222 72% 17%) 100%);
     --gradient-card: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(210 40% 98%) 100%);
-    --gradient-overlay: linear-gradient(180deg, hsla(222, 47%, 11%, 0) 0%, hsla(222, 47%, 11%, 0.8) 100%);
+    --gradient-overlay: linear-gradient(180deg, hsla(222, 72%, 17%, 0) 0%, hsla(222, 72%, 17%, 0.82) 100%);
 
     /* Shadows */
     --shadow-sm: 0 1px 2px 0 hsla(222, 47%, 11%, 0.05);
     --shadow-md: 0 4px 6px -1px hsla(222, 47%, 11%, 0.1), 0 2px 4px -2px hsla(222, 47%, 11%, 0.1);
     --shadow-lg: 0 10px 15px -3px hsla(222, 47%, 11%, 0.1), 0 4px 6px -4px hsla(222, 47%, 11%, 0.1);
     --shadow-xl: 0 20px 25px -5px hsla(222, 47%, 11%, 0.1), 0 8px 10px -6px hsla(222, 47%, 11%, 0.1);
-    --shadow-glow: 0 0 40px hsla(199, 89%, 48%, 0.3);
+    --shadow-glow: 0 0 40px hsla(356, 83%, 40%, 0.26);
 
     /* Fonts */
     --font-display: 'Playfair Display', serif;
@@ -79,7 +79,7 @@
     --popover: 217 33% 17%;
     --popover-foreground: 210 40% 98%;
 
-    --primary: 199 89% 48%;
+    --primary: 356 83% 48%;
     --primary-foreground: 222 47% 11%;
 
     --secondary: 217 33% 17%;
@@ -88,15 +88,15 @@
     --muted: 217 33% 17%;
     --muted-foreground: 215 20% 65%;
 
-    --accent: 199 89% 48%;
-    --accent-foreground: 222 47% 11%;
+    --accent: 356 83% 48%;
+    --accent-foreground: 0 0% 100%;
 
     --destructive: 0 63% 31%;
     --destructive-foreground: 210 40% 98%;
 
     --border: 217 33% 17%;
     --input: 217 33% 17%;
-    --ring: 199 89% 48%;
+    --ring: 356 83% 48%;
   }
 }
 
