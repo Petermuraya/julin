@@ -64,11 +64,20 @@ export const AdminPropertiesTable = ({
           </p>
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full">
+        <div className="w-full overflow-x-auto">
+          <table className="w-full min-w-[1040px] table-fixed">
+            <colgroup>
+              <col className="w-11" />
+              <col className="w-[34%]" />
+              <col className="w-[13%]" />
+              <col className="w-[12%]" />
+              <col className="w-[12%]" />
+              <col className="w-[11%]" />
+              <col className="w-[136px]" />
+            </colgroup>
             <thead className="bg-slate-50 dark:bg-slate-700 border-b border-slate-200 dark:border-slate-600">
               <tr>
-                <th className="px-4 py-4 text-left">
+                <th className="px-3 py-3 text-left">
                   <input
                     type="checkbox"
                     checked={selectedProperties.length === filteredProperties.length && filteredProperties.length > 0}
@@ -82,18 +91,18 @@ export const AdminPropertiesTable = ({
                     className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500"
                   />
                 </th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-foreground">Property</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-foreground hidden md:table-cell">Location</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-foreground hidden lg:table-cell">Price</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-foreground">Status</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-foreground hidden sm:table-cell">Type</th>
-                <th className="px-6 py-4 text-center text-sm font-semibold text-foreground">Actions</th>
+                <th className="px-3 py-3 text-left text-sm font-semibold text-foreground">Property</th>
+                <th className="px-3 py-3 text-left text-sm font-semibold text-foreground hidden md:table-cell">Location</th>
+                <th className="px-3 py-3 text-left text-sm font-semibold text-foreground hidden lg:table-cell">Price</th>
+                <th className="px-3 py-3 text-left text-sm font-semibold text-foreground">Status</th>
+                <th className="px-3 py-3 text-left text-sm font-semibold text-foreground hidden sm:table-cell">Type</th>
+                <th className="px-2 py-3 text-center text-sm font-semibold text-foreground">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
               {filteredProperties.map((p) => (
                 <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">
-                  <td className="px-4 py-4">
+                  <td className="px-3 py-3">
                     <input
                       type="checkbox"
                       checked={selectedProperties.includes(p.id)}
@@ -107,13 +116,13 @@ export const AdminPropertiesTable = ({
                       className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500"
                     />
                   </td>
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-3">
+                  <td className="px-3 py-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <div className="relative">
                         {p.images?.[0] ? (
-                          <img src={p.images[0]} alt={p.title} className="w-12 h-12 rounded-lg object-cover" />
+                          <img src={p.images[0]} alt={p.title} className="h-10 w-10 rounded-lg object-cover" />
                         ) : (
-                          <div className="w-12 h-12 rounded-lg bg-muted flex items-center justify-center">
+                          <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center">
                             <PhotoIcon className="h-5 w-5 text-muted-foreground" />
                           </div>
                         )}
@@ -124,7 +133,7 @@ export const AdminPropertiesTable = ({
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="font-medium text-foreground truncate">{p.title}</div>
+                        <div className="max-w-full truncate text-sm font-medium leading-5 text-foreground" title={p.title}>{p.title}</div>
                         <div className="text-xs text-muted-foreground md:hidden">{p.location}</div>
                         <p className="text-xs text-muted-foreground">
                           {p.images?.length || 0} img{p.video_url ? ', 1 vid' : ''}
@@ -132,16 +141,16 @@ export const AdminPropertiesTable = ({
                       </div>
                     </div>
                   </td>
-                  <td className="px-6 py-4 text-muted-foreground hidden md:table-cell">{p.location || "Not provided"}</td>
-                  <td className="px-6 py-4 font-medium text-foreground hidden lg:table-cell">
+                  <td className="hidden truncate px-3 py-3 text-sm text-muted-foreground md:table-cell" title={p.location || "Not provided"}>{p.location || "Not provided"}</td>
+                  <td className="hidden whitespace-nowrap px-3 py-3 text-sm font-medium text-foreground lg:table-cell">
                     KES {Number(p.price || 0).toLocaleString()}
                   </td>
-                  <td className="px-6 py-4">
+                  <td className="px-3 py-3">
                     <Select
                       value={p.status || "available"}
                       onValueChange={(v) => updateStatus(p.id, v as "available" | "pending" | "sold")}
                     >
-                      <SelectTrigger className="w-24 h-8 text-xs">
+                      <SelectTrigger className="h-8 w-[104px] text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -151,13 +160,13 @@ export const AdminPropertiesTable = ({
                       </SelectContent>
                     </Select>
                   </td>
-                  <td className="px-6 py-4 hidden sm:table-cell">
+                  <td className="hidden px-3 py-3 sm:table-cell">
                     <Badge variant="outline" className="capitalize text-xs">
                       {p.property_type || "land"}
                     </Badge>
                   </td>
-                  <td className="px-6 py-4">
-                    <div className="flex items-center justify-center gap-1">
+                  <td className="px-2 py-3">
+                    <div className="flex items-center justify-center gap-0.5 whitespace-nowrap">
                       <Button
                         size="sm"
                         variant="ghost"

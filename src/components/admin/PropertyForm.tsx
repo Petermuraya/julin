@@ -347,7 +347,7 @@ export const PropertyForm = ({
                 <input
                   type="file"
                   multiple
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   onChange={handleImageUpload}
                   className="hidden"
                   id="image-upload"
@@ -412,6 +412,7 @@ export const PropertyForm = ({
                   <span>Choose Videos</span>
                 </Button>
               </label>
+              <p className="mt-2 text-xs text-muted-foreground">Videos are resized and compressed to WebM before saving. Clips must be 45 seconds or shorter.</p>
             </div>
           </div>
 

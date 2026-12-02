@@ -22,8 +22,10 @@ export async function restInsertMessage(payload: Record<string, unknown> | Array
   return retry(save, 3, 200);
 }
 
-export async function restPatchConversation(conversation_id: string, patch: Record<string, unknown>) {
-  const { data, error } = await backend.from('chat_conversations').update(patch).eq('conversation_id', conversation_id).select();
+export async function restPatchConversation(conversation_id: string, patch: Record<string, unknown>, session_id?: string) {
+  const query = backend.from('chat_conversations').update(patch).eq('conversation_id', conversation_id);
+  if (session_id) query.eq('session_id', session_id);
+  const { data, error } = await query.select();
   if (error) throw error;
   return data;
 }

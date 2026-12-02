@@ -1933,11 +1933,70 @@ const app = new Hono2();
 const allowedTables = /* @__PURE__ */ new Set(["properties", "site_settings", "buyer_inquiries", "property_submissions", "contact_submissions", "site_visits", "lead_activities", "blogs", "profiles", "user_roles", "page_views", "chat_conversations", "chat_messages"]);
 const publicReadable = /* @__PURE__ */ new Set(["properties", "blogs", "site_settings"]);
 const publicInsert = /* @__PURE__ */ new Set(["buyer_inquiries", "property_submissions", "contact_submissions", "site_visits", "page_views", "chat_conversations", "chat_messages"]);
-const adminOnly = /* @__PURE__ */ new Set(["site_settings", "property_submissions", "blogs", "profiles", "user_roles", "page_views", "chat_conversations", "chat_messages"]);
 const staffRoles = /* @__PURE__ */ new Set(["admin", "sales_agent", "sales_manager", "marketing_manager", "listing_manager", "content_manager"]);
+const rolePermissions = {
+  admin: ["dashboard", "analytics", "properties", "properties:manage", "inquiries", "inquiries:manage", "submissions", "submissions:manage", "blogs", "blogs:manage", "chats", "chats:manage", "settings", "settings:manage", "team", "team:manage", "users", "users:manage", "profile"],
+  sales_agent: ["inquiries", "inquiries:manage", "profile"],
+  sales_manager: ["dashboard", "analytics", "properties", "properties:manage", "inquiries", "inquiries:manage", "submissions", "submissions:manage", "chats", "chats:manage", "profile"],
+  marketing_manager: ["dashboard", "analytics", "properties", "inquiries", "blogs", "blogs:manage", "profile"],
+  listing_manager: ["dashboard", "analytics", "properties", "properties:manage", "submissions", "submissions:manage", "inquiries", "profile"],
+  content_manager: ["blogs", "blogs:manage", "profile"]
+};
+const tablePermissions = {
+  properties: ["properties", "properties:manage"],
+  buyer_inquiries: ["inquiries", "inquiries:manage"],
+  lead_activities: ["inquiries", "inquiries:manage"],
+  property_submissions: ["submissions", "submissions:manage"],
+  blogs: ["blogs", "blogs:manage"],
+  page_views: ["analytics", null],
+  chat_conversations: ["chats", "chats:manage"],
+  chat_messages: ["chats", "chats:manage"],
+  site_settings: ["settings", "settings:manage"],
+  profiles: ["profile", "profile"],
+  user_roles: ["users", "users:manage"]
+};
 const fileBuckets = /* @__PURE__ */ new Set(["properties", "property-images", "blog-images"]);
 const mediaLimit = 145e4;
 const utf8 = new TextEncoder();
+const securityHeaders = {
+  "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://api.mapbox.com https://events.mapbox.com https://*.tiles.mapbox.com; worker-src 'self' blob:; media-src 'self' data: blob: https:; upgrade-insecure-requests",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(self), payment=()"
+};
+app.use("*", async (c, next) => {
+  const path = new URL(c.req.url).pathname;
+  if (path.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
+    const origin = c.req.header("origin");
+    const fetchSite = c.req.header("sec-fetch-site");
+    if (origin && new URL(origin).origin !== new URL(c.req.url).origin || fetchSite === "cross-site") {
+      return c.json({ error: { message: "Cross-origin request blocked." } }, 403);
+    }
+  }
+  const contentLength = Number(c.req.header("content-length") || 0);
+  const bodyLimit = path.startsWith("/api/storage/") ? 16e5 : path === "/api/functions/chat" ? 32e3 : 256e3;
+  if (contentLength > bodyLimit) return c.json({ error: { message: "Request body is too large." } }, 413);
+  await next();
+  for (const [name, value] of Object.entries(securityHeaders)) c.header(name, value);
+  if (new URL(c.req.url).protocol === "https:") c.header("Strict-Transport-Security", "max-age=31536000");
+  if (path.startsWith("/api/") && !path.startsWith("/api/files/") && !path.startsWith("/api/public/properties/")) c.header("Cache-Control", "no-store, max-age=0");
+});
+async function withinRateLimit(c, binding, key) {
+  const limiter = c.env[binding];
+  if (!limiter) return false;
+  return (await limiter.limit({ key: String(key || "unknown").slice(0, 128) })).success;
+}
+function canManageBucket(user, bucket) {
+  const permissions = rolePermissions[user?.role] || [];
+  return ["properties", "property-images"].includes(bucket) ? permissions.includes("properties:manage") : bucket === "blog-images" && (permissions.includes("blogs:manage") || permissions.includes("team:manage"));
+}
+async function auditEvent(c, actorId, action, resource, outcome = "success") {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const id = uuid();
+  const payload = { id, actor_id: actorId || null, action, resource, outcome, request_id: c.req.header("cf-ray") || null, created_at: now };
+  await run(c, "INSERT INTO records(table_name,id,payload,owner_id,created_at,updated_at) VALUES(?,?,?,?,?,?)", "security_audit", id, JSON.stringify(payload), actorId || null, now, now);
+}
 function db(c) {
   return c.env.DB;
 }
@@ -1994,9 +2053,11 @@ async function digest(value) {
 }
 async function passwordHash(password, salt) {
   const key = await crypto.subtle.importKey("raw", utf8.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: utf8.encode(salt), iterations: 1e5, hash: "SHA-256" }, key, 256);
+  const versioned = salt.startsWith("v2:");
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: utf8.encode(versioned ? salt.slice(3) : salt), iterations: versioned ? 6e5 : 1e5, hash: "SHA-256" }, key, 256);
   return [...new Uint8Array(bits)].map((n) => n.toString(16).padStart(2, "0")).join("");
 }
+const newPasswordSalt = () => `v2:${randomToken(18)}`;
 function equal(a, b) {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -2013,20 +2074,19 @@ async function currentUser(c) {
     return null;
   }
   const { active, expires_at, ...user } = row;
-  return user;
+  return { ...user, permissions: rolePermissions[user.role] || [] };
 }
 const staff = (user) => user && staffRoles.has(user.role);
 const admin = (user) => user?.role === "admin";
 function access(table, method, user) {
   if (!allowedTables.has(table)) return "Unknown data collection.";
-  if (method === "GET") {
-    if (user) return staff(user) ? null : "Staff access required.";
-    return publicReadable.has(table) ? null : "Authentication required.";
-  }
+  if (method === "GET" && !user) return publicReadable.has(table) ? null : "Authentication required.";
   if (method === "POST" && publicInsert.has(table) && !user) return null;
   if (method === "PATCH" && table === "chat_conversations" && !user) return null;
   if (!staff(user)) return "Authentication required.";
-  if (adminOnly.has(table) && !admin(user)) return "Administrator access required.";
+  const [readPermission, writePermission] = tablePermissions[table] || [];
+  const requiredPermission = method === "GET" ? readPermission : writePermission;
+  if (!requiredPermission || !rolePermissions[user.role]?.includes(requiredPermission)) return "Your role does not have access to this area.";
   return null;
 }
 function matches(row, filters) {
@@ -2043,13 +2103,51 @@ function matches(row, filters) {
     return String(actual ?? "") === String(value ?? "");
   });
 }
-function publicFields(table, row) {
-  if (table === "buyer_inquiries") return Object.fromEntries(Object.entries(row).filter(([key]) => ["id", "buyer_name", "buyer_phone", "buyer_email", "property_id", "message", "lead_status", "created_at", "stage"].includes(key)));
+const mutableFields = {
+  properties: /* @__PURE__ */ new Set(["title", "location", "county", "price", "property_type", "listing_purpose", "description", "seller_name", "seller_phone", "size", "images", "videos", "video_url", "latitude", "longitude", "bedrooms", "bathrooms", "amenities", "features", "image_url", "status", "is_admin_property", "is_verified", "is_demo", "seo_title", "seo_description", "seo_slug", "canonical_url", "social_image", "noindex", "reference", "source_url", "source_name", "image_disclaimer", "legacy_slugs"]),
+  buyer_inquiries: /* @__PURE__ */ new Set(["buyer_name", "buyer_phone", "buyer_email", "property_id", "message", "source", "inquiry_source", "lead_status", "stage", "priority", "assigned_to", "follow_up_date", "follow_up_notes", "archived_at", "updated_at"]),
+  lead_activities: /* @__PURE__ */ new Set(["inquiry_id", "activity_type", "summary", "created_by"]),
+  property_submissions: /* @__PURE__ */ new Set(["title", "location", "county", "price", "property_type", "listing_purpose", "description", "size", "bedrooms", "bathrooms", "images", "submitter_name", "submitter_phone", "submitter_email", "contact_name", "contact_phone", "contact_email", "status", "created_property_id", "reviewed_at", "review_notes"]),
+  blogs: /* @__PURE__ */ new Set(["title", "slug", "excerpt", "content", "featured_image", "author_id", "author_name", "published", "published_at", "tags", "seo_title", "seo_description", "seo_keywords", "canonical_url", "social_title", "social_description", "social_image", "noindex", "references", "reviewed_at", "view_count"]),
+  site_settings: /* @__PURE__ */ new Set(["whatsapp_phone", "call_phone", "members"]),
+  chat_conversations: /* @__PURE__ */ new Set(["conversation_id", "session_id", "user_display_name", "user_phone", "started_at", "last_message", "ended_at", "completed_at", "rating", "rating_feedback", "summary"]),
+  chat_messages: /* @__PURE__ */ new Set(["conversation_id", "session_id", "role", "content"]),
+  contact_submissions: /* @__PURE__ */ new Set(["name", "phone", "email", "message"]),
+  site_visits: /* @__PURE__ */ new Set(["visitor_name", "visitor_phone", "visitor_email", "property_id", "notes", "preferred_date", "preferred_time"]),
+  page_views: /* @__PURE__ */ new Set(["path", "title", "referrer", "session_id"]),
+  profiles: /* @__PURE__ */ new Set(["full_name", "phone"])
+};
+function safeInput(table, input, user) {
+  const allowed = mutableFields[table];
+  if (!allowed || !input || typeof input !== "object" || Array.isArray(input)) return null;
+  const result = Object.fromEntries(Object.entries(input).filter(([key]) => allowed.has(key)));
+  if (table === "buyer_inquiries" && user?.role === "sales_agent") delete result.assigned_to;
+  return result;
+}
+function parseFilters(c) {
+  let filters;
+  try {
+    filters = JSON.parse(c.req.query("filters") || "[]");
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(filters) || filters.length > 20 || filters.some((item) => !item || typeof item.field !== "string" || !/^[a-zA-Z0-9_]{1,64}$/.test(item.field) || !["eq", "is", "neq", "gte", "lte", "gt", "lt", "in", "ilike"].includes(item.op) || typeof item.value === "string" && item.value.length > 500 || Array.isArray(item.value) && item.value.length > 100)) return null;
+  return filters;
+}
+function publicFields(table, row, user) {
+  if (user) return row;
+  const fields = {
+    properties: ["id", "title", "location", "county", "price", "property_type", "listing_purpose", "description", "size", "images", "video_url", "image_url", "latitude", "longitude", "bedrooms", "bathrooms", "amenities", "features", "status", "created_at", "updated_at", "seo_slug", "reference"],
+    blogs: ["id", "title", "slug", "excerpt", "content", "featured_image", "author_name", "published", "published_at", "tags", "seo_title", "seo_description", "seo_keywords", "canonical_url", "social_title", "social_description", "social_image", "noindex", "references", "view_count", "created_at", "updated_at"],
+    site_settings: row.id === "contact_numbers" ? ["id", "whatsapp_phone", "call_phone"] : ["id", "members"],
+    buyer_inquiries: ["id", "buyer_name", "buyer_phone", "buyer_email", "property_id", "message", "lead_status", "created_at", "stage"]
+  }[table];
+  if (fields) return Object.fromEntries(Object.entries(row).filter(([key]) => fields.includes(key)));
   return row;
 }
 async function canSee(c, table, row, user) {
   if (!user) {
-    if (table === "properties") return row.status === "available";
+    if (table === "properties") return row.status === "available" && !row.is_demo;
     if (table === "blogs") return row.published === true;
     if (table === "site_settings") return ["contact_numbers", "team_members"].includes(row.id);
     if (table === "chat_conversations") return true;
@@ -2060,7 +2158,6 @@ async function canSee(c, table, row, user) {
     const lead = await first(c, "SELECT payload FROM records WHERE table_name=? AND id=?", "buyer_inquiries", row.inquiry_id);
     return lead ? decode(lead).assigned_to === user.id : false;
   }
-  if (user.role !== "admin" && !["buyer_inquiries", "lead_activities", "properties", "site_settings"].includes(table)) return false;
   return true;
 }
 async function selectRecords(c, table) {
@@ -2079,48 +2176,134 @@ app.onError((error, c) => {
 app.get("/api/health", (c) => c.json({ ok: true, name: "Numero Ventures API" }));
 app.get("/api/auth/session", async (c) => c.json({ user: await currentUser(c) }));
 app.post("/api/auth/login", async (c) => {
+  if (!await withinRateLimit(c, "LOGIN_RATE_LIMIT", c.req.header("cf-connecting-ip"))) return c.json({ error: { message: "Too many sign-in attempts. Please wait and try again." } }, 429);
   const body = await c.req.json().catch(() => ({}));
   const email = String(body.email || "").trim().toLowerCase();
   const password = String(body.password || "");
+  if (email.length > 254 || password.length > 256) return c.json({ error: { message: "Email or password is incorrect." } }, 401);
   const user = await first(c, "SELECT * FROM users WHERE email=? AND active=1", email);
   const salt = user?.password_salt || "numero-unknown-user-salt";
   const actual = await passwordHash(password, salt);
   const expected = user?.password_hash || "0".repeat(64);
   if (!user || !equal(actual, expected)) return c.json({ error: { message: "Email or password is incorrect." } }, 401);
+  if (!salt.startsWith("v2:")) {
+    const upgradedSalt = newPasswordSalt();
+    await run(c, "UPDATE users SET password_hash=?,password_salt=? WHERE id=?", await passwordHash(password, upgradedSalt), upgradedSalt, user.id);
+  }
   const token = randomToken();
   const expires = Date.now() + 7 * 24 * 60 * 60 * 1e3;
   await run(c, "INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)", await digest(token), user.id, expires);
+  await auditEvent(c, user.id, "auth.login", "session");
   setCookie(c, "nv_session", token, { httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Lax", path: "/", maxAge: 7 * 24 * 60 * 60 });
-  return c.json({ user: { id: user.id, email: user.email, full_name: user.full_name, role: user.role, phone: user.phone }, expires_at: expires });
+  return c.json({ user: { id: user.id, email: user.email, full_name: user.full_name, role: user.role, phone: user.phone, permissions: rolePermissions[user.role] || [] }, expires_at: expires });
 });
 app.post("/api/auth/logout", async (c) => {
   const token = getCookie(c, "nv_session");
-  if (token) await run(c, "DELETE FROM sessions WHERE token_hash=?", await digest(token));
+  if (token) {
+    const user = await currentUser(c);
+    await run(c, "DELETE FROM sessions WHERE token_hash=?", await digest(token));
+    if (user) await auditEvent(c, user.id, "auth.logout", "session");
+  }
   deleteCookie(c, "nv_session", { path: "/" });
   return c.json({ ok: true });
 });
 app.patch("/api/auth/password", async (c) => {
   const user = await currentUser(c);
   if (!user) return c.json({ error: { message: "Authentication required." } }, 401);
+  if (!await withinRateLimit(c, "LOGIN_RATE_LIMIT", `password:${user.id}`)) return c.json({ error: { message: "Password change limit reached. Please wait and try again." } }, 429);
   const body = await c.req.json().catch(() => ({}));
-  if (typeof body.password !== "string" || body.password.length < 12) return c.json({ error: { message: "Use a password with at least 12 characters." } }, 400);
-  const salt = randomToken(18);
+  if (typeof body.current_password !== "string" || typeof body.password !== "string" || body.password.length < 12 || body.password.length > 256 || body.current_password.length > 256) return c.json({ error: { message: "Enter your current password and a new password with at least 12 characters." } }, 400);
+  const stored = await first(c, "SELECT password_hash,password_salt FROM users WHERE id=?", user.id);
+  const actual = await passwordHash(body.current_password, stored.password_salt);
+  if (!equal(actual, stored.password_hash)) return c.json({ error: { message: "Current password is incorrect." } }, 401);
+  const salt = newPasswordSalt();
   await run(c, "UPDATE users SET password_hash=?,password_salt=? WHERE id=?", await passwordHash(body.password, salt), salt, user.id);
   await run(c, "DELETE FROM sessions WHERE user_id=?", user.id);
+  await auditEvent(c, user.id, "auth.password_change", `user:${user.id}`);
   deleteCookie(c, "nv_session", { path: "/" });
   return c.json({ ok: true });
+});
+const safeUser = (row) => ({ id: row.id, email: row.email, full_name: row.full_name, phone: row.phone, role: row.role, active: !!row.active, created_at: row.created_at, permissions: rolePermissions[row.role] || [] });
+app.get("/api/admin/users", async (c) => {
+  const actor = await currentUser(c);
+  if (!admin(actor)) return c.json({ error: { message: "Administrator access required." } }, actor ? 403 : 401);
+  const users = await all(c, "SELECT id,email,full_name,phone,role,active,created_at FROM users ORDER BY created_at DESC");
+  return c.json({ data: users.map(safeUser) }, 200, { "Cache-Control": "no-store, max-age=0" });
+});
+app.post("/api/admin/users", async (c) => {
+  const actor = await currentUser(c);
+  if (!admin(actor)) return c.json({ error: { message: "Administrator access required." } }, actor ? 403 : 401);
+  const body = await c.req.json().catch(() => ({}));
+  const email = String(body.email || "").trim().toLowerCase();
+  const fullName = String(body.full_name || "").trim();
+  const phone = String(body.phone || "").trim() || null;
+  const role = String(body.role || "sales_agent");
+  const password = String(body.password || "");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return c.json({ error: { message: "Enter a valid email address." } }, 400);
+  if (fullName.length < 2) return c.json({ error: { message: "Enter the team member’s full name." } }, 400);
+  if (!staffRoles.has(role)) return c.json({ error: { message: "Choose a valid staff role." } }, 400);
+  if (password.length < 12) return c.json({ error: { message: "Use an initial password with at least 12 characters." } }, 400);
+  if (await first(c, "SELECT id FROM users WHERE email=?", email)) return c.json({ error: { message: "An account already uses that email." } }, 409);
+  const id = uuid();
+  const salt = newPasswordSalt();
+  await run(c, "INSERT INTO users(id,email,full_name,phone,role,password_hash,password_salt,active) VALUES(?,?,?,?,?,?,?,1)", id, email, fullName, phone, role, await passwordHash(password, salt), salt);
+  await auditEvent(c, actor.id, "users.create", `user:${id}`);
+  const row = await first(c, "SELECT id,email,full_name,phone,role,active,created_at FROM users WHERE id=?", id);
+  return c.json({ data: safeUser(row) }, 201);
+});
+app.patch("/api/admin/users/:id", async (c) => {
+  const actor = await currentUser(c);
+  if (!admin(actor)) return c.json({ error: { message: "Administrator access required." } }, actor ? 403 : 401);
+  const id = c.req.param("id");
+  const existing = await first(c, "SELECT id,email,full_name,phone,role,active,created_at FROM users WHERE id=?", id);
+  if (!existing) return c.json({ error: { message: "User not found." } }, 404);
+  const body = await c.req.json().catch(() => ({}));
+  const role = body.role === void 0 ? existing.role : String(body.role);
+  const active = body.active === void 0 ? !!existing.active : body.active === true;
+  const fullName = body.full_name === void 0 ? existing.full_name : String(body.full_name).trim();
+  const phone = body.phone === void 0 ? existing.phone : String(body.phone || "").trim() || null;
+  const password = body.password === void 0 ? "" : String(body.password);
+  if (!staffRoles.has(role)) return c.json({ error: { message: "Choose a valid staff role." } }, 400);
+  if (fullName.length < 2) return c.json({ error: { message: "Enter the team member’s full name." } }, 400);
+  if (password && password.length < 12) return c.json({ error: { message: "Use a password with at least 12 characters." } }, 400);
+  const changesRemoveAdmin = existing.role === "admin" && existing.active && (role !== "admin" || !active);
+  if (actor.id === id && changesRemoveAdmin) return c.json({ error: { message: "Use another administrator account to change your own administrator access." } }, 400);
+  if (changesRemoveAdmin) {
+    const admins = await first(c, "SELECT COUNT(*) AS count FROM users WHERE role=? AND active=1", "admin");
+    if ((admins?.count || 0) <= 1) return c.json({ error: { message: "The last active administrator cannot be deactivated or reassigned." } }, 400);
+  }
+  if (password) {
+    const salt = newPasswordSalt();
+    await run(c, "UPDATE users SET full_name=?,phone=?,role=?,active=?,password_hash=?,password_salt=? WHERE id=?", fullName, phone, role, active ? 1 : 0, await passwordHash(password, salt), salt, id);
+    await run(c, "DELETE FROM sessions WHERE user_id=?", id);
+  } else {
+    await run(c, "UPDATE users SET full_name=?,phone=?,role=?,active=? WHERE id=?", fullName, phone, role, active ? 1 : 0, id);
+  }
+  if (password || role !== existing.role || active !== !!existing.active) await run(c, "DELETE FROM sessions WHERE user_id=?", id);
+  await auditEvent(c, actor.id, "users.update", `user:${id}`);
+  const updated = await first(c, "SELECT id,email,full_name,phone,role,active,created_at FROM users WHERE id=?", id);
+  return c.json({ data: safeUser(updated) });
 });
 app.get("/api/config", (c) => c.json({ mapboxToken: c.env.MAPBOX_TOKEN || null }));
 app.post("/api/functions/:name", async (c) => {
   const name = c.req.param("name");
   if (name === "get-mapbox-token") return c.json({ token: c.env.MAPBOX_TOKEN || null });
   if (name !== "chat") return c.json({ error: "Unknown API function." }, 404);
+  if (!await withinRateLimit(c, "CHAT_RATE_LIMIT", c.req.header("cf-connecting-ip"))) return c.json({ error: "Chat request limit reached. Please wait and try again." }, 429);
   if (!c.env.OPENAI_API_KEY) return c.json({ error: "Set OPENAI_API_KEY to enable the chat assistant." }, 503);
   const body = await c.req.json().catch(() => ({}));
-  const messages = Array.isArray(body.messages) ? body.messages : [{ role: "user", content: body.type === "generate_description" ? `Write an accurate property description using only these supplied facts: ${body.propertyDetails || JSON.stringify(body)}` : String(body.message || body.prompt || JSON.stringify(body)) }];
-  const response = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${c.env.OPENAI_API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ model: c.env.OPENAI_MODEL || "gpt-4o-mini", messages, temperature: 0.4, max_tokens: 700 }) });
+  let messages;
+  if (Array.isArray(body.messages)) {
+    if (body.messages.length > 20 || body.messages.some((message) => !message || !["user", "assistant"].includes(message.role) || typeof message.content !== "string" || message.content.length > 2e3)) return c.json({ error: "Chat message is invalid or too long." }, 400);
+    messages = body.messages.map(({ role, content }) => ({ role, content }));
+  } else {
+    const prompt = body.type === "generate_description" ? `Write an accurate property description using only these supplied facts: ${String(body.propertyDetails || "").slice(0, 6e3)}` : String(body.message || body.prompt || "").slice(0, 2e3);
+    if (!prompt.trim()) return c.json({ error: "A message is required." }, 400);
+    messages = [{ role: "user", content: prompt }];
+  }
+  const response = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST", signal: AbortSignal.timeout(12e3), headers: { Authorization: `Bearer ${c.env.OPENAI_API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ model: c.env.OPENAI_MODEL || "gpt-4o-mini", messages, temperature: 0.4, max_tokens: 700 }) });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) return c.json({ error: result?.error?.message || "The assistant could not respond." }, 502);
+  if (!response.ok) return c.json({ error: "The assistant could not respond right now." }, 502);
   const reply = result.choices?.[0]?.message?.content || "";
   return c.json(body.type === "generate_description" ? { description: reply, reply } : { reply, session_id: body.session_id });
 });
@@ -2130,9 +2313,11 @@ app.all("/api/data/:table", async (c) => {
   const method = c.req.method;
   const accessError = access(table, method, user);
   if (accessError) return c.json({ error: { message: accessError } }, user ? 403 : 401);
+  if (method === "POST" && !user && !await withinRateLimit(c, "PUBLIC_WRITE_RATE_LIMIT", `ip:${c.req.header("cf-connecting-ip")}`)) return c.json({ error: { message: "Submission limit reached. Please wait and try again." } }, 429);
   const mutation = method === "PATCH" ? await c.req.json().catch(() => ({})) : {};
   if (method === "GET") {
-    const filters = JSON.parse(c.req.query("filters") || "[]");
+    const filters = parseFilters(c);
+    if (!filters) return c.json({ error: { message: "Invalid query filters." } }, 400);
     let rows = (await selectRecords(c, table)).filter((row) => matches(row, filters));
     const permitted = [];
     for (const row of rows) if (await canSee(c, table, row, user)) permitted.push(row);
@@ -2151,17 +2336,46 @@ app.all("/api/data/:table", async (c) => {
     const count = rows.length;
     const offset = Number(c.req.query("offset") || 0);
     const limit = Number(c.req.query("limit") || 1e3);
-    return c.json({ data: rows.slice(offset, offset + Math.min(limit, 1e3)).map((row) => publicFields(table, row)), count }, 200, { "Cache-Control": "no-store, max-age=0" });
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1e5 || !Number.isSafeInteger(limit) || limit < 1) return c.json({ error: { message: "Invalid pagination values." } }, 400);
+    return c.json({ data: rows.slice(offset, offset + Math.min(limit, 1e3)).map((row) => publicFields(table, row, user)), count }, 200, { "Cache-Control": "no-store, max-age=0" });
   }
   if (method === "POST") {
     const body = await c.req.json().catch(() => null);
-    if (!body) return c.json({ error: { message: "Expected a JSON body." } }, 400);
+    if (!body || !(Array.isArray(body) || typeof body === "object" && body) || Array.isArray(body) && (body.length < 1 || body.length > 20)) return c.json({ error: { message: "Expected a valid JSON record or a small record list." } }, 400);
     const result = [];
     const now = (/* @__PURE__ */ new Date()).toISOString();
-    for (const input of Array.isArray(body) ? body : [body]) {
-      const id = input.id || uuid();
+    for (const rawInput of Array.isArray(body) ? body : [body]) {
+      const input = safeInput(table, rawInput, user);
+      if (!input) return c.json({ error: { message: "Record contains invalid data." } }, 400);
+      if (!user && table === "property_submissions") {
+        input.status = "pending";
+        delete input.created_property_id;
+        delete input.reviewed_at;
+        delete input.review_notes;
+      }
+      if (!user && table === "buyer_inquiries") {
+        input.stage = "New";
+        input.priority = "normal";
+        input.lead_status = "warm";
+        delete input.assigned_to;
+      }
+      if (!user && table === "chat_messages" && !["user", "assistant"].includes(input.role)) return c.json({ error: { message: "Invalid chat message role." } }, 400);
+      if (Object.values(input).some((value) => typeof value === "string" && value.length > 8e3)) return c.json({ error: { message: "A text field is too long." } }, 400);
+      if (!user && table === "chat_messages") {
+        const conversation = (await selectRecords(c, "chat_conversations")).find((row) => row.conversation_id === input.conversation_id && row.session_id === input.session_id);
+        if (!conversation) return c.json({ error: { message: "Chat session is not authorized." } }, 403);
+        if (String(input.content || "").length > 2e3) return c.json({ error: { message: "Chat message is too long." } }, 400);
+      }
+      if (table === "profiles") {
+        const profileId = String(rawInput.user_id || "");
+        if (profileId !== user?.id) return c.json({ error: { message: "You may only update your own profile." } }, 403);
+        await run(c, "UPDATE users SET full_name=?,phone=? WHERE id=?", String(input.full_name || user.full_name).slice(0, 120), String(input.phone || "").slice(0, 40) || null, user.id);
+        result.push({ id: user.id, user_id: user.id, full_name: String(input.full_name || user.full_name).slice(0, 120), phone: String(input.phone || "").slice(0, 40) || null });
+        continue;
+      }
+      const id = user ? String(rawInput.id || uuid()).slice(0, 128) : uuid();
       const existing = table === "chat_conversations" && input.conversation_id ? (await selectRecords(c, table)).find((row) => row.conversation_id === input.conversation_id) : null;
-      const record = { ...existing, ...input, id: existing?.id || id, created_at: input.created_at || existing?.created_at || now, updated_at: now };
+      const record = { ...existing, ...input, id: existing?.id || id, created_at: existing?.created_at || now, updated_at: now };
       if (table === "buyer_inquiries") {
         if (!String(record.buyer_name || "").trim() || !String(record.buyer_phone || "").trim()) return c.json({ error: { message: "Name and phone are required." } }, 400);
         record.source ||= record.inquiry_source || "Website enquiry";
@@ -2171,6 +2385,9 @@ app.all("/api/data/:table", async (c) => {
       }
       if (table === "contact_submissions" && (!String(record.name || "").trim() || !String(record.phone || "").trim() || !String(record.message || "").trim())) return c.json({ error: { message: "Name, phone, and message are required." } }, 400);
       if (table === "blogs" && !user) return c.json({ error: { message: "Authentication required." } }, 401);
+      if (!user && table === "chat_conversations" && existing) {
+        if (existing.session_id !== input.session_id) return c.json({ error: { message: "Chat session is not authorized." } }, 403);
+      }
       await saveRecord(c, table, record, user?.id || null, existing?.id || null);
       if (table === "contact_submissions") {
         const lead = { id: uuid(), buyer_name: record.name, buyer_phone: record.phone, buyer_email: record.email || null, property_id: null, message: record.message, stage: "New", source: "Website contact form", lead_status: "warm", created_at: now, updated_at: now };
@@ -2183,26 +2400,36 @@ app.all("/api/data/:table", async (c) => {
         await saveRecord(c, "buyer_inquiries", lead);
       }
       result.push(record);
+      if (["properties", "blogs", "property_submissions", "site_settings", "buyer_inquiries", "contact_submissions", "site_visits"].includes(table)) await auditEvent(c, user?.id || null, `${table}.create`, `${table}:${id}`);
     }
     return c.json({ data: result });
   }
   if (method === "PATCH" || method === "DELETE") {
+    const filters = parseFilters(c);
+    if (!filters) return c.json({ error: { message: "Invalid query filters." } }, 400);
+    const hasPrimaryFilter = filters.some((filter) => filter.op === "eq" && (filter.field === "id" || table === "chat_conversations" && filter.field === "conversation_id"));
+    if (!hasPrimaryFilter) return c.json({ error: { message: "Updates and deletions must target one record by its identifier." } }, 400);
+    if (table === "chat_conversations" && !user && (method !== "PATCH" || !filters.some((filter) => filter.field === "session_id" && filter.op === "eq" && typeof filter.value === "string" && filter.value.length >= 16))) return c.json({ error: { message: "Chat session is not authorized." } }, 403);
+    if (method === "PATCH" && (!mutation || typeof mutation !== "object" || Array.isArray(mutation) || Object.keys(mutation).length > 40)) return c.json({ error: { message: "Invalid update body." } }, 400);
+    const safeMutation = safeInput(table, mutation, user);
+    if (method === "PATCH" && !safeMutation) return c.json({ error: { message: "Updates are not supported for this collection." } }, 400);
     if (table === "chat_conversations" && !user && method === "PATCH") {
       const allowed = /* @__PURE__ */ new Set(["last_message", "ended_at", "completed_at", "rating", "rating_feedback", "summary"]);
-      if (Object.keys(mutation).some((key) => !allowed.has(key))) return c.json({ error: { message: "That chat update is not allowed." } }, 403);
+      if (Object.keys(safeMutation).some((key) => !allowed.has(key))) return c.json({ error: { message: "That chat update is not allowed." } }, 403);
     }
-    const filters = JSON.parse(c.req.query("filters") || "[]");
+    if (table === "buyer_inquiries" && user?.role === "sales_agent" && "assigned_to" in safeMutation) return c.json({ error: { message: "Sales agents cannot reassign leads." } }, 403);
     const rows = [];
     for (const row of await selectRecords(c, table)) if (matches(row, filters) && await canSee(c, table, row, user)) rows.push(row);
     const changed = [];
     for (const row of rows) {
       if (method === "DELETE") await run(c, "DELETE FROM records WHERE table_name=? AND id=?", table, row.id);
       else {
-        const updated = { ...row, ...mutation, updated_at: (/* @__PURE__ */ new Date()).toISOString() };
+        const updated = { ...row, ...safeMutation, id: row.id, created_at: row.created_at, updated_at: (/* @__PURE__ */ new Date()).toISOString() };
         await saveRecord(c, table, updated, null, row.id);
         changed.push(updated);
       }
     }
+    if (["properties", "blogs", "property_submissions", "site_settings", "buyer_inquiries"].includes(table)) await auditEvent(c, user?.id || null, `${table}.${method.toLowerCase()}`, `${table}:${rows[0]?.id || "none"}`);
     return c.json({ data: changed });
   }
   return c.json({ error: { message: "Method not supported." } }, 405);
@@ -2213,17 +2440,18 @@ app.post("/api/storage/:bucket/*", async (c) => {
   const bucket = c.req.param("bucket");
   const path = wildcardPath(c, `/api/storage/${bucket}/`);
   if (!fileBuckets.has(bucket)) return c.json({ error: { message: "Unknown file collection." } }, 404);
+  if (!canManageBucket(user, bucket)) return c.json({ error: { message: "Your role cannot upload to this file collection." } }, 403);
+  if (!await withinRateLimit(c, "PUBLIC_WRITE_RATE_LIMIT", user.id)) return c.json({ error: { message: "Upload limit reached. Please wait and try again." } }, 429);
   if (!path || path.split("/").some((part) => !part || part === "." || part === "..")) return c.json({ error: { message: "Invalid file path." } }, 400);
   const form = await c.req.parseBody();
   const file = form.file;
   if (!(file instanceof File)) return c.json({ error: { message: "File field is required." } }, 400);
-  if (!["image/webp", "video/mp4", "video/webm"].includes(file.type)) return c.json({ error: { message: "Upload a WebP image or an MP4/WebM video." } }, 415);
+  if (!["image/webp", "video/webm"].includes(file.type)) return c.json({ error: { message: "Uploads must be optimized WebP images or WebM videos." } }, 415);
   if (file.size > mediaLimit) return c.json({ error: { message: "Files stored in D1 must be 1.45 MB or smaller." } }, 413);
   const bytes = new Uint8Array(await file.arrayBuffer());
   const validWebp = bytes.length >= 12 && bytes[0] === 82 && bytes[1] === 73 && bytes[2] === 70 && bytes[3] === 70 && bytes[8] === 87 && bytes[9] === 69 && bytes[10] === 66 && bytes[11] === 80;
-  const validMp4 = bytes.length >= 12 && bytes[4] === 102 && bytes[5] === 116 && bytes[6] === 121 && bytes[7] === 112;
   const validWebm = bytes.length >= 4 && bytes[0] === 26 && bytes[1] === 69 && bytes[2] === 223 && bytes[3] === 163;
-  if (file.type === "image/webp" && !validWebp || file.type === "video/mp4" && !validMp4 || file.type === "video/webm" && !validWebm) return c.json({ error: { message: "The uploaded file does not match its media type." } }, 415);
+  if (file.type === "image/webp" && !validWebp || file.type === "video/webm" && !validWebm) return c.json({ error: { message: "The uploaded file does not match its optimized media type." } }, 415);
   const bodyBase64 = encodeBase64(bytes);
   await run(c, "INSERT INTO media(bucket,path,content_type,body,size,body_base64) VALUES(?,?,?,X'',?,?)", bucket, path, file.type, bytes.length, bodyBase64);
   return c.json({ data: { path, size: bytes.length, content_type: file.type } });
@@ -2243,8 +2471,10 @@ app.post("/api/admin/import-image", async (c) => {
   source.searchParams.set("fit", "crop");
   source.searchParams.set("w", "960");
   source.searchParams.set("q", "76");
-  const response = await fetch(source, { headers: { Accept: "image/webp" }, cf: { cacheTtl: 86400, cacheEverything: true } });
+  const response = await fetch(source, { redirect: "error", signal: AbortSignal.timeout(8e3), headers: { Accept: "image/webp" }, cf: { cacheTtl: 86400, cacheEverything: true } });
   if (!response.ok || !(response.headers.get("content-type") || "").includes("image/webp")) return c.json({ error: { message: "The source did not return a WebP image." } }, 502);
+  const contentLength = Number(response.headers.get("content-length") || 0);
+  if (contentLength > mediaLimit) return c.json({ error: { message: "The optimized image exceeds the D1 media limit." } }, 413);
   const bytes = new Uint8Array(await response.arrayBuffer());
   const validWebp = bytes.length >= 12 && bytes[0] === 82 && bytes[1] === 73 && bytes[2] === 70 && bytes[3] === 70 && bytes[8] === 87 && bytes[9] === 69 && bytes[10] === 66 && bytes[11] === 80;
   if (!validWebp || bytes.length > mediaLimit) return c.json({ error: { message: "The optimized image is invalid or exceeds the D1 media limit." } }, 413);
@@ -2252,21 +2482,26 @@ app.post("/api/admin/import-image", async (c) => {
   return c.json({ data: { path: String(path), size: bytes.length, content_type: "image/webp" } });
 });
 app.delete("/api/storage/:bucket", async (c) => {
-  if (!await currentUser(c)) return c.json({ error: { message: "Authentication required." } }, 401);
+  const user = await currentUser(c);
+  if (!user) return c.json({ error: { message: "Authentication required." } }, 401);
   const bucket = c.req.param("bucket");
   if (!fileBuckets.has(bucket)) return c.json({ error: { message: "Unknown file collection." } }, 404);
+  if (!canManageBucket(user, bucket)) return c.json({ error: { message: "Your role cannot delete from this file collection." } }, 403);
   const body = await c.req.json().catch(() => ({}));
   const removed = [];
-  for (const path of Array.isArray(body.paths) ? body.paths : []) {
-    await run(c, "DELETE FROM media WHERE bucket=? AND path=?", bucket, String(path));
-    removed.push({ name: String(path) });
+  if (!Array.isArray(body.paths) || body.paths.length > 50 || body.paths.some((path) => typeof path !== "string" || !path || path.includes("..") || path.includes("\\"))) return c.json({ error: { message: "File removal request is invalid." } }, 400);
+  for (const path of body.paths) {
+    await run(c, "DELETE FROM media WHERE bucket=? AND path=?", bucket, path);
+    removed.push({ name: path });
   }
   return c.json({ data: removed });
 });
 app.get("/api/storage/:bucket", async (c) => {
-  if (!await currentUser(c)) return c.json({ error: { message: "Authentication required." } }, 401);
+  const user = await currentUser(c);
+  if (!user) return c.json({ error: { message: "Authentication required." } }, 401);
   const bucket = c.req.param("bucket");
   if (!fileBuckets.has(bucket)) return c.json({ error: { message: "Unknown file collection." } }, 404);
+  if (!canManageBucket(user, bucket)) return c.json({ error: { message: "Your role cannot list this file collection." } }, 403);
   return c.json({ data: await all(c, "SELECT path AS name FROM media WHERE bucket=? ORDER BY created_at DESC LIMIT 1000", bucket) });
 });
 app.get("/api/files/:bucket/*", async (c) => {
@@ -2288,8 +2523,9 @@ app.get("/api/public/properties/:slug", async (c) => {
     const aliases = Array.isArray(row.legacy_slugs) ? row.legacy_slugs.map((value) => String(value).toLowerCase()) : [];
     return String(row.id).toLowerCase() === requestSlug || canonical === requestSlug || aliases.includes(requestSlug) || requestSlug === legacy || requestSlug.startsWith(`${legacy}-`);
   });
-  if (!property || !["available", "sold"].includes(property.status)) return c.json({ error: { message: "Property not found." } }, 404);
-  return c.json({ data: property, canonical_slug: propertySlug(property) }, 200, { "Cache-Control": "public, max-age=60, stale-while-revalidate=300" });
+  if (!property || property.is_demo || !["available", "sold"].includes(property.status)) return c.json({ error: { message: "Property not found." } }, 404);
+  if (property.is_demo) return c.json({ error: { message: "Property not found." } }, 404);
+  return c.json({ data: publicFields("properties", property, null), canonical_slug: propertySlug(property) }, 200, { "Cache-Control": "public, max-age=60, stale-while-revalidate=300" });
 });
 app.get("/sitemap.xml", async (c) => {
   const base = (c.env.PUBLIC_SITE_URL || new URL(c.req.url).origin).replace(/\/$/, "");
@@ -2366,7 +2602,10 @@ app.get("/property/:slug", async (c) => {
   html = html.replace(/<div\s+id="root"[^>]*><\/div>/i, `<div id="root">${markup}</div>`);
   return new Response(html, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=60, stale-while-revalidate=300" } });
 });
-app.all("/api/events", (c) => {
+app.all("/api/events", async (c) => {
+  const user = await currentUser(c);
+  if (!user || !rolePermissions[user.role]?.includes("analytics")) return c.json({ error: { message: "Analytics access is required." } }, user ? 403 : 401);
+  if (!await withinRateLimit(c, "PUBLIC_WRITE_RATE_LIMIT", `sse:${user.id}`)) return c.json({ error: { message: "Too many open data streams." } }, 429);
   const stream = new ReadableStream({ start(controller) {
     const enc = new TextEncoder();
     controller.enqueue(enc.encode(": connected\n\n"));
@@ -2379,7 +2618,7 @@ app.all("/api/events", (c) => {
       }
     }, { once: true });
   } });
-  return new Response(stream, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Connection": "keep-alive" } });
+  return new Response(stream, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-store", "Connection": "keep-alive", "X-Accel-Buffering": "no" } });
 });
 app.all("*", async (c) => {
   if (c.req.path.startsWith("/api/")) return c.json({ error: { message: "Not found." } }, 404);

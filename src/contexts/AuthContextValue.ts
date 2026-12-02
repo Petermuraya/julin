@@ -1,7 +1,7 @@
 // src/contexts/AuthContextValue.ts
 import React, { createContext, useContext } from 'react';
 
-export type AppUser = { id: string; email: string; full_name?: string; phone?: string | null; role?: string };
+export type AppUser = { id: string; email: string; full_name?: string; phone?: string | null; role?: string; permissions?: string[] };
 export type AppSession = { user: AppUser; expires_at?: number };
 
 export type AuthContextValue = {

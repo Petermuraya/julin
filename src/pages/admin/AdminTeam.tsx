@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowDown, ArrowUp, Plus, Save, Trash2, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, ImageUp, Plus, Save, Trash2, Users } from "lucide-react";
 import { backend } from "@/lib/backend";
 import { toast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -57,8 +57,7 @@ const AdminTeam = () => {
     if (!file) return;
     setUploadingId(member.id);
     try {
-      const extension = file.name.split(".").pop()?.toLowerCase() || "jpg";
-      const path = `team/${member.id}-${Date.now()}.${extension}`;
+      const path = `team/${member.id}-${Date.now()}.webp`;
       const { data, error } = await backend.storage.from("blog-images").upload(path, file, { cacheControl: "3600" });
       if (error) throw error;
       const imageUrl = backend.storage.from("blog-images").getPublicUrl(data?.path || path).data.publicUrl;
@@ -121,8 +120,14 @@ const AdminTeam = () => {
               <div className="grid content-start gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5"><Label htmlFor={`team-name-${member.id}`}>Name</Label><Input id={`team-name-${member.id}`} value={member.name} onChange={(event) => updateMember(index, { name: event.target.value })} /></div>
                 <div className="space-y-1.5"><Label htmlFor={`team-role-${member.id}`}>Role</Label><Input id={`team-role-${member.id}`} value={member.role} onChange={(event) => updateMember(index, { role: event.target.value })} /></div>
-                <div className="space-y-1.5 sm:col-span-2"><Label htmlFor={`team-image-${member.id}`}>Portrait image URL</Label><Input id={`team-image-${member.id}`} value={member.image} onChange={(event) => updateMember(index, { image: event.target.value })} /></div>
-                <div className="space-y-1.5 sm:col-span-2"><Label htmlFor={`team-upload-${member.id}`}>Or upload a portrait</Label><Input id={`team-upload-${member.id}`} type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingId === member.id} onChange={(event) => { void uploadPortrait(index, member, event.target.files?.[0]); event.currentTarget.value = ""; }} /><p className="text-xs text-muted-foreground">{uploadingId === member.id ? "Uploading and optimizing image..." : "JPEG, PNG, or WebP. Images are optimized before upload."}</p></div>
+                <div className="space-y-1.5 sm:col-span-2"><Label htmlFor={`team-image-${member.id}`}>Portrait image URL (optional)</Label><Input id={`team-image-${member.id}`} value={member.image} onChange={(event) => updateMember(index, { image: event.target.value })} placeholder="https://… or upload an image below" /></div>
+                <div className="space-y-2 sm:col-span-2">
+                  <input id={`team-upload-${member.id}`} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={uploadingId === member.id} onChange={(event) => { void uploadPortrait(index, member, event.target.files?.[0]); event.currentTarget.value = ""; }} />
+                  <Button type="button" variant="outline" disabled={uploadingId === member.id} onClick={() => document.getElementById(`team-upload-${member.id}`)?.click()}>
+                    <ImageUp size={16} className="mr-2" />{uploadingId === member.id ? "Compressing and uploading…" : "Upload portrait"}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">JPEG, PNG, or WebP. The upload is resized, converted to WebP, and compressed before it is saved.</p>
+                </div>
                 <div className="space-y-1.5 sm:col-span-2"><Label htmlFor={`team-bio-${member.id}`}>Short description</Label><Textarea id={`team-bio-${member.id}`} value={member.bio} onChange={(event) => updateMember(index, { bio: event.target.value })} rows={2} /></div>
                 <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={member.visible} onChange={(event) => updateMember(index, { visible: event.target.checked })} /> Show this member on the public About page</label>
               </div>

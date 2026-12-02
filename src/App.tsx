@@ -26,6 +26,7 @@ import AdminProfile from "./pages/admin/AdminProfile";
 import AdminContactSettings from "./pages/admin/AdminContactSettings";
 import AdminTeam from "./pages/admin/AdminTeam";
 import AdminAnalytics from "./pages/admin/AdminAnalytics";
+import AdminUsers from "./pages/admin/AdminUsers";
 
 import PropertiesPage from "./pages/PropertiesPage";
 import PropertyDetailPage from "./pages/PropertyDetailPage";
@@ -93,6 +94,7 @@ function AnimatedRoutes() {
             <Route path="profile" element={<AdminProfile />} />
             <Route path="settings" element={<AdminContactSettings />} />
             <Route path="team" element={<AdminTeam />} />
+              <Route path="users" element={<AdminUsers />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>

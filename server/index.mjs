@@ -9,7 +9,7 @@ import { dirname, extname, join, normalize, relative, resolve, isAbsolute } from
 import { fileURLToPath } from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const dataDir = join(root, 'data');
+const dataDir = process.env.NUMERO_DATA_DIR || join(root, 'data');
 const uploadsDir = join(dataDir, 'uploads');
 mkdirSync(uploadsDir, { recursive: true });
 const db = new DatabaseSync(join(dataDir, 'numero.sqlite'));
@@ -41,6 +41,10 @@ function safeFileTarget(base, name) {
   const rel = relative(base, target);
   if (!rel || rel === '.' || rel.startsWith('..') || isAbsolute(rel)) return null;
   return target;
+}
+function canManageBucket(user,bucket) {
+  const permissions=rolePermissions[user?.role]||[];
+  return ['properties','property-images'].includes(bucket)?permissions.includes('properties:manage'):bucket==='blog-images'&&(permissions.includes('blogs:manage')||permissions.includes('team:manage'));
 }
 const seedFile = join(dataDir, 'test-accounts.local.json');
 function makeUser(email, fullName, role, password) {
@@ -75,12 +79,62 @@ const allowedTables = new Set([
 const publicReadable = new Set(['properties', 'blogs', 'site_settings']);
 const publicInsert = new Set(['buyer_inquiries', 'property_submissions', 'contact_submissions', 'site_visits', 'page_views', 'chat_conversations', 'chat_messages']);
 const staffRoles = new Set(['admin','sales_agent','sales_manager','marketing_manager','listing_manager','content_manager']);
-const adminOnly = new Set(['site_settings','property_submissions','blogs','profiles','user_roles','page_views','chat_conversations','chat_messages']);
+const rolePermissions = {
+  admin: ['dashboard','analytics','properties','properties:manage','inquiries','inquiries:manage','submissions','submissions:manage','blogs','blogs:manage','chats','chats:manage','settings','settings:manage','team','team:manage','users','users:manage','profile'],
+  sales_agent: ['inquiries','inquiries:manage','profile'],
+  sales_manager: ['dashboard','analytics','properties','properties:manage','inquiries','inquiries:manage','submissions','submissions:manage','chats','chats:manage','profile'],
+  marketing_manager: ['dashboard','analytics','properties','inquiries','blogs','blogs:manage','profile'],
+  listing_manager: ['dashboard','analytics','properties','properties:manage','submissions','submissions:manage','inquiries','profile'],
+  content_manager: ['blogs','blogs:manage','profile'],
+};
+const tablePermissions = {
+  properties: ['properties','properties:manage'], buyer_inquiries: ['inquiries','inquiries:manage'], lead_activities: ['inquiries','inquiries:manage'],
+  property_submissions: ['submissions','submissions:manage'], blogs: ['blogs','blogs:manage'], page_views: ['analytics',null],
+  chat_conversations: ['chats','chats:manage'], chat_messages: ['chats','chats:manage'], site_settings: ['settings','settings:manage'],
+  profiles: ['profile','profile'], user_roles: ['users','users:manage'],
+};
 const app = new Hono();
 const listeners = new Set();
+function allowAttempt(key, limit, windowMs) {
+  const now=Date.now();
+  if(loginAttempts.size>10_000)for(const [entry,state] of loginAttempts)if(now-state.started>windowMs)loginAttempts.delete(entry);
+  const state=loginAttempts.get(key)||{count:0,started:now};
+  if(now-state.started>windowMs){state.count=0;state.started=now;}
+  if(state.count>=limit){loginAttempts.set(key,state);return false;}
+  state.count+=1;loginAttempts.set(key,state);return true;
+}
+const securityHeaders = {
+  'Content-Security-Policy': "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://api.mapbox.com https://events.mapbox.com https://*.tiles.mapbox.com; worker-src 'self' blob:; media-src 'self' data: blob: https:; upgrade-insecure-requests",
+  'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self), payment=()',
+};
+app.use('*', async (c, next) => {
+  const path = new URL(c.req.url).pathname;
+  if (path.startsWith('/api/') && !['GET','HEAD','OPTIONS'].includes(c.req.method)) {
+    const origin = c.req.header('origin'); const fetchSite = c.req.header('sec-fetch-site');
+    if ((origin && new URL(origin).origin !== new URL(c.req.url).origin) || fetchSite === 'cross-site') return c.json({ error:{ message:'Cross-origin request blocked.' } },403);
+  }
+  const bodyLimit = path.startsWith('/api/storage/') ? 1_600_000 : path === '/api/functions/chat' ? 32_000 : 256_000;
+  if (Number(c.req.header('content-length') || 0) > bodyLimit) return c.json({ error:{ message:'Request body is too large.' } },413);
+  await next();
+  for (const [name,value] of Object.entries(securityHeaders)) c.header(name,value);
+  if (new URL(c.req.url).protocol === 'https:') c.header('Strict-Transport-Security','max-age=31536000');
+  if (path.startsWith('/api/') && !path.startsWith('/api/files/') && !path.startsWith('/api/public/properties/')) c.header('Cache-Control','no-store, max-age=0');
+});
+async function auditEvent(actorId, action, resource, outcome='success', requestId=null) {
+  const now = new Date().toISOString(); const id = randomUUID();
+  const payload = { id, actor_id:actorId || null, action, resource, outcome, request_id:requestId, created_at:now };
+  db.prepare('INSERT INTO records(table_name,id,payload,owner_id,created_at,updated_at) VALUES(?,?,?,?,?,?)').run('security_audit',id,JSON.stringify(payload),actorId||null,now,now);
+}
 const broadcast = (table, event, record = null) => {
-  const message = `event: change\ndata: ${JSON.stringify({ table, event, new: record })}\n\n`;
-  for (const listener of listeners) if (!listener.publicOnly || publicReadable.has(table)) listener.send(message);
+  const message = `event: change\ndata: ${JSON.stringify({ table, event, new: null })}\n\n`;
+  for (const listener of listeners) {
+    if (!listener.role || !tablePermissions[table]) continue;
+    if (!rolePermissions[listener.role]?.includes(tablePermissions[table][0])) continue;
+    if (listener.role === 'sales_agent' && ['buyer_inquiries','lead_activities'].includes(table)) continue;
+    listener.send(message);
+  }
 };
 
 app.onError((err, c) => {
@@ -99,7 +153,7 @@ async function currentUser(c) {
     return null;
   }
   const { active, expires_at, ...user } = row;
-  return user;
+  return { ...user, permissions: rolePermissions[user.role] || [] };
 }
 const requireStaff = (user) => user && staffRoles.has(user.role);
 const requireAdmin = (user) => user?.role === 'admin';
@@ -122,7 +176,7 @@ app.get('/api/public/properties/:slug', (c) => {
   const rows = recordGet.all('properties').map(decodeRow);
   const record = rows.find((row) => !row.is_demo && (row.id === requested || propertySlug(row) === requested));
   if (!record || !['available', 'sold'].includes(record.status)) return c.json({ error: { message: 'Property not found.' } }, 404);
-  return c.json({ data: record, canonical_slug: propertySlug(record) }, 200, { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' });
+  return c.json({ data: publicFields('properties',record,null), canonical_slug: propertySlug(record) }, 200, { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' });
 });
 
 const sitemapPaths = {
@@ -168,24 +222,90 @@ app.post('/api/auth/login', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const email = String(body.email || '').trim().toLowerCase();
   const password = String(body.password || '');
-  const ip = c.env?.incoming?.socket?.remoteAddress || 'local';
-  const attempts = loginAttempts.get(ip) || { count: 0, started: Date.now() };
-  if (Date.now() - attempts.started > 10 * 60 * 1000) { attempts.count = 0; attempts.started = Date.now(); }
-  if (attempts.count >= 10) return c.json({ error: { message: 'Too many login attempts. Wait a few minutes and retry.' } }, 429);
+  const ip = c.env?.incoming?.socket?.remoteAddress || c.req.header('cf-connecting-ip') || 'local';
+  if (!allowAttempt(`login:${ip}`,8,60_000)) return c.json({ error: { message: 'Too many login attempts. Wait a minute and retry.' } }, 429);
+  if (email.length > 254 || password.length > 256) return c.json({ error: { message: 'Email or password is incorrect.' } }, 401);
   const user = db.prepare('SELECT * FROM users WHERE email=? AND active=1').get(email);
   const salt = user?.password_salt || 'numero-unknown-user-salt';
   const actual = Buffer.from(hashPassword(password, salt), 'hex');
   const expected = Buffer.from(user?.password_hash || '00'.repeat(64), 'hex');
   if (!user || actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
-    attempts.count += 1; loginAttempts.set(ip, attempts);
     return c.json({ error: { message: 'Email or password is incorrect.' } }, 401);
   }
-  loginAttempts.delete(ip);
+  loginAttempts.delete(`login:${ip}`);
   const token = randomBytes(32).toString('base64url');
   const expires = Date.now() + 1000 * 60 * 60 * 24 * 7;
   db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(tokenHash(token), user.id, expires);
+  await auditEvent(user.id,'auth.login','session','success',c.req.header('cf-ray'));
   setCookie(c, 'nv_session', token, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'Lax', path: '/', maxAge: 60 * 60 * 24 * 7 });
-  return c.json({ user: { id: user.id, email: user.email, full_name: user.full_name, role: user.role, phone: user.phone }, expires_at: expires });
+  return c.json({ user: { id: user.id, email: user.email, full_name: user.full_name, role: user.role, phone: user.phone, permissions: rolePermissions[user.role] || [] }, expires_at: expires });
+});
+const safeManagedUser = (row) => ({ id: row.id, email: row.email, full_name: row.full_name, phone: row.phone, role: row.role, active: !!row.active, created_at: row.created_at, permissions: rolePermissions[row.role] || [] });
+app.get('/api/admin/users', async (c) => {
+  const actor = await currentUser(c);
+  if (!requireAdmin(actor)) return c.json({ error: { message: 'Administrator access required.' } }, actor ? 403 : 401);
+  const users = db.prepare('SELECT id,email,full_name,phone,role,active,created_at FROM users ORDER BY created_at DESC').all();
+  return c.json({ data: users.map(safeManagedUser) }, 200, { 'Cache-Control': 'no-store, max-age=0' });
+});
+app.post('/api/admin/users', async (c) => {
+  const actor = await currentUser(c);
+  if (!requireAdmin(actor)) return c.json({ error: { message: 'Administrator access required.' } }, actor ? 403 : 401);
+  const body = await c.req.json().catch(() => ({}));
+  const email = String(body.email || '').trim().toLowerCase();
+  const fullName = String(body.full_name || '').trim();
+  const phone = String(body.phone || '').trim() || null;
+  const role = String(body.role || 'sales_agent');
+  const password = String(body.password || '');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return c.json({ error: { message: 'Enter a valid email address.' } }, 400);
+  if (fullName.length < 2) return c.json({ error: { message: 'Enter the team member’s full name.' } }, 400);
+  if (!staffRoles.has(role)) return c.json({ error: { message: 'Choose a valid staff role.' } }, 400);
+  if (password.length < 12) return c.json({ error: { message: 'Use an initial password with at least 12 characters.' } }, 400);
+  if (db.prepare('SELECT id FROM users WHERE email=?').get(email)) return c.json({ error: { message: 'An account already uses that email.' } }, 409);
+  const id = randomUUID();
+  const salt = randomBytes(16).toString('hex');
+  db.prepare('INSERT INTO users(id,email,full_name,phone,role,password_hash,password_salt,active) VALUES(?,?,?,?,?,?,?,1)')
+    .run(id, email, fullName, phone, role, hashPassword(password, salt), salt);
+  await auditEvent(actor.id,'users.create',`user:${id}`,'success',c.req.header('cf-ray'));
+  return c.json({ data: safeManagedUser(db.prepare('SELECT id,email,full_name,phone,role,active,created_at FROM users WHERE id=?').get(id)) }, 201);
+});
+app.patch('/api/admin/users/:id', async (c) => {
+  const actor = await currentUser(c);
+  if (!requireAdmin(actor)) return c.json({ error: { message: 'Administrator access required.' } }, actor ? 403 : 401);
+  const id = c.req.param('id');
+  const existing = db.prepare('SELECT id,email,full_name,phone,role,active,created_at FROM users WHERE id=?').get(id);
+  if (!existing) return c.json({ error: { message: 'User not found.' } }, 404);
+  const body = await c.req.json().catch(() => ({}));
+  const role = body.role === undefined ? existing.role : String(body.role);
+  const active = body.active === undefined ? !!existing.active : body.active === true;
+  const fullName = body.full_name === undefined ? existing.full_name : String(body.full_name).trim();
+  const phone = body.phone === undefined ? existing.phone : String(body.phone || '').trim() || null;
+  const password = body.password === undefined ? '' : String(body.password);
+  if (!staffRoles.has(role)) return c.json({ error: { message: 'Choose a valid staff role.' } }, 400);
+  if (fullName.length < 2) return c.json({ error: { message: 'Enter the team member’s full name.' } }, 400);
+  if (password && password.length < 12) return c.json({ error: { message: 'Use a password with at least 12 characters.' } }, 400);
+  const removesAdmin = existing.role === 'admin' && existing.active && (role !== 'admin' || !active);
+  if (actor.id === id && removesAdmin) return c.json({ error: { message: 'Use another administrator account to change your own administrator access.' } }, 400);
+  if (removesAdmin && db.prepare('SELECT COUNT(*) AS count FROM users WHERE role=? AND active=1').get('admin').count <= 1) {
+    return c.json({ error: { message: 'The last active administrator cannot be disabled or reassigned.' } }, 400);
+  }
+  if (password) {
+    const salt = randomBytes(16).toString('hex');
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare('UPDATE users SET full_name=?,phone=?,role=?,active=?,password_hash=?,password_salt=? WHERE id=?').run(fullName, phone, role, active ? 1 : 0, hashPassword(password, salt), salt, id);
+      db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
+      db.exec('COMMIT');
+    } catch(error) { db.exec('ROLLBACK'); throw error; }
+  } else {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare('UPDATE users SET full_name=?,phone=?,role=?,active=? WHERE id=?').run(fullName, phone, role, active ? 1 : 0, id);
+      if(role!==existing.role||active!==!!existing.active)db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
+      db.exec('COMMIT');
+    } catch(error) { db.exec('ROLLBACK'); throw error; }
+  }
+  await auditEvent(actor.id,'users.update',`user:${id}`,'success',c.req.header('cf-ray'));
+  return c.json({ data: safeManagedUser(db.prepare('SELECT id,email,full_name,phone,role,active,created_at FROM users WHERE id=?').get(id)) });
 });
 app.get('/api/auth/session', async (c) => c.json({ user: await currentUser(c) }));
 app.post('/api/auth/logout', (c) => {
@@ -197,11 +317,16 @@ app.post('/api/auth/logout', (c) => {
 app.patch('/api/auth/password', async (c) => {
   const user = await currentUser(c);
   if (!user) return c.json({ error: { message: 'Authentication required.' } }, 401);
-  const body = await c.req.json();
-  if (typeof body.password !== 'string' || body.password.length < 12) return c.json({ error: { message: 'Use a password with at least 12 characters.' } }, 400);
+  const body = await c.req.json().catch(() => ({}));
+  if (typeof body.current_password !== 'string' || typeof body.password !== 'string' || body.password.length < 12 || body.password.length > 256) return c.json({ error: { message: 'Enter your current password and a new password with at least 12 characters.' } }, 400);
+  const stored = db.prepare('SELECT password_hash,password_salt FROM users WHERE id=?').get(user.id);
+  const actual = Buffer.from(hashPassword(body.current_password,stored.password_salt),'hex');
+  const expected = Buffer.from(stored.password_hash,'hex');
+  if (actual.length !== expected.length || !timingSafeEqual(actual,expected)) return c.json({ error:{ message:'Current password is incorrect.' } },401);
   const salt = randomBytes(16).toString('hex');
   db.prepare('UPDATE users SET password_hash=?,password_salt=? WHERE id=?').run(hashPassword(body.password, salt), salt, user.id);
   db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
+  await auditEvent(user.id,'auth.password_change',`user:${user.id}`,'success',c.req.header('cf-ray'));
   deleteCookie(c, 'nv_session', { path: '/' });
   return c.json({ ok: true });
 });
@@ -209,13 +334,14 @@ app.get('/api/config', (c) => c.json({ mapboxToken: process.env.MAPBOX_TOKEN || 
 
 app.get('/api/events', async (c) => {
   const user = await currentUser(c);
+  if (!user || !rolePermissions[user.role]?.includes('analytics')) return c.json({ error:{ message:'Analytics access is required.' } },user ? 403 : 401);
   c.header('Content-Type', 'text/event-stream');
-  c.header('Cache-Control', 'no-cache');
+  c.header('Cache-Control', 'no-cache, no-store');
   c.header('Connection', 'keep-alive');
   const stream = new ReadableStream({
     start(controller) {
       const send = (message) => controller.enqueue(new TextEncoder().encode(message));
-      const listener = { send, publicOnly: !user };
+      const listener = { send, role:user.role, userId:user.id };
       listeners.add(listener);
       send(': connected\n\n');
       const timer = setInterval(() => send(': keepalive\n\n'), 25000);
@@ -228,19 +354,13 @@ app.get('/api/events', async (c) => {
 function decodeRow(row) { try { return JSON.parse(row.payload); } catch { return {}; } }
 function access(table, method, user, body) {
   if (!allowedTables.has(table)) return 'Unknown data collection.';
-  if (method === 'GET') {
-    if (user) {
-      if (!requireStaff(user)) return 'Staff access required.';
-      if (user.role === 'sales_agent' && table === 'buyer_inquiries') return null;
-      return null;
-    }
-    if (!publicReadable.has(table)) return 'Authentication required.';
-    return null;
-  }
+  if (method === 'GET' && !user) return publicReadable.has(table) ? null : 'Authentication required.';
   if (method === 'POST' && publicInsert.has(table) && !user) return null;
   if (method === 'PATCH' && table === 'chat_conversations' && !user) return null;
   if (!requireStaff(user)) return 'Authentication required.';
-  if (adminOnly.has(table) && !requireAdmin(user)) return 'Administrator access required.';
+  const [readPermission, writePermission] = tablePermissions[table] || [];
+  const requiredPermission = method === 'GET' ? readPermission : writePermission;
+  if (!requiredPermission || !rolePermissions[user.role]?.includes(requiredPermission)) return 'Your role does not have access to this area.';
   return null;
 }
 function canSee(table, record, user) {
@@ -256,7 +376,6 @@ function canSee(table, record, user) {
     const lead = db.prepare('SELECT payload FROM records WHERE table_name=? AND id=?').get('buyer_inquiries', record.inquiry_id);
     return lead ? JSON.parse(lead.payload).assigned_to === user.id : false;
   }
-  if (user.role !== 'admin' && table !== 'buyer_inquiries' && table !== 'lead_activities' && table !== 'properties' && table !== 'site_settings') return false;
   return true;
 }
 const recordGet = db.prepare('SELECT id,payload,created_at,updated_at FROM records WHERE table_name=?');
@@ -278,8 +397,41 @@ function matches(row, filters) {
     return String(actual ?? '') === String(value ?? '');
   });
 }
-function publicFields(table, row) {
-  if (table === 'buyer_inquiries') return Object.fromEntries(Object.entries(row).filter(([key]) => ['id','buyer_name','buyer_phone','buyer_email','property_id','message','lead_status','created_at','stage'].includes(key)));
+const mutableFields = {
+  properties: new Set(['title','location','county','price','property_type','listing_purpose','description','seller_name','seller_phone','size','images','videos','video_url','latitude','longitude','bedrooms','bathrooms','amenities','features','image_url','status','is_admin_property','is_verified','is_demo','seo_title','seo_description','seo_slug','canonical_url','social_image','noindex','reference','source_url','source_name','image_disclaimer','legacy_slugs']),
+  buyer_inquiries: new Set(['buyer_name','buyer_phone','buyer_email','property_id','message','source','inquiry_source','lead_status','stage','priority','assigned_to','follow_up_date','follow_up_notes','archived_at']),
+  lead_activities: new Set(['inquiry_id','activity_type','summary','created_by']),
+  property_submissions: new Set(['title','location','county','price','property_type','listing_purpose','description','size','bedrooms','bathrooms','images','submitter_name','submitter_phone','submitter_email','contact_name','contact_phone','contact_email','status','created_property_id','reviewed_at','review_notes']),
+  blogs: new Set(['title','slug','excerpt','content','featured_image','author_id','author_name','published','published_at','tags','seo_title','seo_description','seo_keywords','canonical_url','social_title','social_description','social_image','noindex','references','reviewed_at','view_count']),
+  site_settings: new Set(['whatsapp_phone','call_phone','members']),
+  chat_conversations: new Set(['conversation_id','session_id','user_display_name','user_phone','started_at','last_message','ended_at','completed_at','rating','rating_feedback','summary']),
+  chat_messages: new Set(['conversation_id','session_id','role','content']),
+  contact_submissions: new Set(['name','phone','email','message']),
+  site_visits: new Set(['visitor_name','visitor_phone','visitor_email','property_id','notes','preferred_date','preferred_time']),
+  page_views: new Set(['path','title','referrer','session_id']),
+  profiles: new Set(['full_name','phone']),
+};
+function safeInput(table,input,user) {
+  const fields=mutableFields[table];
+  if (!fields || !input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const output=Object.fromEntries(Object.entries(input).filter(([key])=>fields.has(key)));
+  if (table==='buyer_inquiries' && user?.role==='sales_agent') delete output.assigned_to;
+  return output;
+}
+function parseFilters(c) {
+  let filters; try { filters=JSON.parse(c.req.query('filters')||'[]'); } catch { return null; }
+  if (!Array.isArray(filters)||filters.length>20||filters.some((item)=>!item||typeof item.field!=='string'||!/^[a-zA-Z0-9_]{1,64}$/.test(item.field)||!['eq','is','neq','gte','lte','gt','lt','in','ilike'].includes(item.op)||(typeof item.value==='string'&&item.value.length>500)||(Array.isArray(item.value)&&item.value.length>100))) return null;
+  return filters;
+}
+function publicFields(table, row, user) {
+  if (user) return row;
+  const fields={
+    properties:['id','title','location','county','price','property_type','listing_purpose','description','size','images','video_url','image_url','latitude','longitude','bedrooms','bathrooms','amenities','features','status','created_at','updated_at','seo_slug','reference'],
+    blogs:['id','title','slug','excerpt','content','featured_image','author_name','published','published_at','tags','seo_title','seo_description','seo_keywords','canonical_url','social_title','social_description','social_image','noindex','references','view_count','created_at','updated_at'],
+    site_settings:row.id==='contact_numbers'?['id','whatsapp_phone','call_phone']:['id','members'],
+    buyer_inquiries:['id','buyer_name','buyer_phone','buyer_email','property_id','message','lead_status','created_at','stage'],
+  }[table];
+  if (fields) return Object.fromEntries(Object.entries(row).filter(([key])=>fields.includes(key)));
   return row;
 }
 
@@ -290,8 +442,12 @@ app.all('/api/data/:table', async (c) => {
   const accessError = access(table, method, user);
   if (accessError) return c.json({ error: { message: accessError } }, user ? 403 : 401);
   const mutationBody = method === 'PATCH' ? await c.req.json().catch(() => ({})) : {};
+  if (method==='POST' && !user) {
+    const ip=c.env?.incoming?.socket?.remoteAddress||c.req.header('cf-connecting-ip')||'local';
+    if(!allowAttempt(`write:${ip}`,20,60_000))return c.json({error:{message:'Submission limit reached. Please wait and try again.'}},429);
+  }
   if (method === 'GET') {
-    const filters = JSON.parse(c.req.query('filters') || '[]');
+    const filters = parseFilters(c); if(!filters)return c.json({error:{message:'Invalid query filters.'}},400);
     let rows = recordGet.all(table).map(decodeRow).filter((row) => canSee(table, row, user) && matches(row, filters));
     if (table === 'profiles') {
       const profileRows = db.prepare('SELECT id,email,full_name,phone,role FROM users').all();
@@ -304,19 +460,35 @@ app.all('/api/data/:table', async (c) => {
     const count = rows.length;
     const offset = Number(c.req.query('offset') || 0);
     const limit = Number(c.req.query('limit') || 1000);
-    rows = rows.slice(offset, offset + Math.min(limit, 1000)).map((row) => publicFields(table, row));
+    if(!Number.isSafeInteger(offset)||offset<0||offset>100_000||!Number.isSafeInteger(limit)||limit<1)return c.json({error:{message:'Invalid pagination values.'}},400);
+    rows = rows.slice(offset, offset + Math.min(limit, 1000)).map((row) => publicFields(table, row,user));
     return c.json({ data: rows, count });
   }
   if (method === 'POST') {
     let body = await c.req.json().catch(() => null);
-    if (!body) return c.json({ error: { message: 'Expected a JSON body.' } }, 400);
+    if (!body || !(Array.isArray(body) || (typeof body==='object'&&body)) || (Array.isArray(body)&&(body.length<1||body.length>20))) return c.json({ error: { message: 'Expected a valid JSON record or a small record list.' } }, 400);
     const list = Array.isArray(body) ? body : [body];
     const now = new Date().toISOString();
     const result = [];
-    for (const input of list) {
-      const id = input.id || randomUUID();
+    for (const rawInput of list) {
+      const input=safeInput(table,rawInput,user); if(!input)return c.json({error:{message:'Record contains invalid data.'}},400);
+      if(!user&&table==='property_submissions'){input.status='pending';delete input.created_property_id;delete input.reviewed_at;delete input.review_notes;}
+      if(!user&&table==='buyer_inquiries'){input.stage='New';input.priority='normal';input.lead_status='warm';delete input.assigned_to;}
+      if(!user&&table==='chat_messages'&&!['user','assistant'].includes(input.role))return c.json({error:{message:'Invalid chat message role.'}},400);
+      if(Object.values(input).some((value)=>typeof value==='string'&&value.length>8_000))return c.json({error:{message:'A text field is too long.'}},400);
+      if(!user&&table==='chat_messages'){
+        const conversation=recordGet.all('chat_conversations').map(decodeRow).find((row)=>row.conversation_id===input.conversation_id&&row.session_id===input.session_id);
+        if(!conversation)return c.json({error:{message:'Chat session is not authorized.'}},403);
+        if(String(input.content||'').length>2_000)return c.json({error:{message:'Chat message is too long.'}},400);
+      }
+      if(table==='profiles'){
+        if(String(rawInput.user_id||'')!==user?.id)return c.json({error:{message:'You may only update your own profile.'}},403);
+        const fullName=String(input.full_name||user.full_name).slice(0,120);const phone=String(input.phone||'').slice(0,40)||null;
+        db.prepare('UPDATE users SET full_name=?,phone=? WHERE id=?').run(fullName,phone,user.id);result.push({id:user.id,user_id:user.id,full_name:fullName,phone});continue;
+      }
+      const id = user ? String(rawInput.id||randomUUID()).slice(0,128) : randomUUID();
       const previous = recordGet.all(table).map(decodeRow).find((row) => table === 'chat_conversations' && row.conversation_id && row.conversation_id === input.conversation_id);
-      const record = { ...previous, ...input, id, created_at: input.created_at || previous?.created_at || now, updated_at: now };
+      const record = { ...previous, ...input, id:previous?.id||id, created_at: previous?.created_at || now, updated_at: now };
       if (table === 'buyer_inquiries') {
         if (!String(record.buyer_name || '').trim() || !String(record.buyer_phone || '').trim()) return c.json({ error: { message: 'Name and phone are required.' } }, 400);
         record.source ||= record.inquiry_source || 'Website enquiry';
@@ -326,6 +498,7 @@ app.all('/api/data/:table', async (c) => {
         if (!String(record.name || '').trim() || !String(record.phone || '').trim() || !String(record.message || '').trim()) return c.json({ error: { message: 'Name, phone, and message are required.' } }, 400);
       }
       if (table === 'blogs' && !user) return c.json({ error: { message: 'Authentication required.' } }, 401);
+      if(previous&&!user&&previous.session_id!==input.session_id)return c.json({error:{message:'Chat session is not authorized.'}},403);
       if (previous) {
         recordUpdate.run(JSON.stringify(record), now, table, previous.id);
       } else {
@@ -344,6 +517,7 @@ app.all('/api/data/:table', async (c) => {
         broadcast('buyer_inquiries', 'INSERT');
       }
       result.push(record);
+      if(['properties','blogs','property_submissions','site_settings','buyer_inquiries','contact_submissions','site_visits'].includes(table))await auditEvent(user?.id||null,`${table}.create`,`${table}:${id}`,'success',c.req.header('cf-ray'));
       broadcast(table, previous ? 'UPDATE' : 'INSERT', record);
     }
     return c.json({ data: result });
@@ -354,18 +528,26 @@ app.all('/api/data/:table', async (c) => {
   }
   if (method === 'PATCH' || method === 'DELETE') {
     const body = mutationBody;
-    const filters = JSON.parse(c.req.query('filters') || '[]');
+    const filters = parseFilters(c); if(!filters)return c.json({error:{message:'Invalid query filters.'}},400);
+    const primary=filters.some((filter)=>filter.op==='eq'&&(filter.field==='id'||(table==='chat_conversations'&&filter.field==='conversation_id')));
+    if(!primary)return c.json({error:{message:'Updates and deletions must target one record by its identifier.'}},400);
+    if(table==='chat_conversations'&&!user&&(method!=='PATCH'||!filters.some((filter)=>filter.field==='session_id'&&filter.op==='eq'&&typeof filter.value==='string'&&filter.value.length>=16)))return c.json({error:{message:'Chat session is not authorized.'}},403);
+    if(method==='PATCH'&&(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length>40))return c.json({error:{message:'Invalid update body.'}},400);
+    const safeBody=safeInput(table,body,user);
+    if(method==='PATCH'&&!safeBody)return c.json({error:{message:'Updates are not supported for this collection.'}},400);
+    if(table==='buyer_inquiries'&&user?.role==='sales_agent'&&'assigned_to' in safeBody)return c.json({error:{message:'Sales agents cannot reassign leads.'}},403);
     const rows = recordGet.all(table).map(decodeRow).filter((row) => matches(row, filters) && canSee(table, row, user));
     const changed = [];
     for (const row of rows) {
       if (table === 'buyer_inquiries' && user?.role === 'sales_agent' && row.assigned_to !== user.id) continue;
       if (method === 'DELETE') recordDelete.run(table, row.id);
       else {
-        const updated = { ...row, ...body, updated_at: new Date().toISOString() };
+        const updated = { ...row, ...safeBody, id:row.id, created_at:row.created_at, updated_at: new Date().toISOString() };
         recordUpdate.run(JSON.stringify(updated), updated.updated_at, table, row.id);
         changed.push(updated);
       }
     }
+    if(['properties','blogs','property_submissions','site_settings','buyer_inquiries'].includes(table))await auditEvent(user?.id||null,`${table}.${method.toLowerCase()}`,`${table}:${rows[0]?.id||'none'}`,'success',c.req.header('cf-ray'));
     broadcast(table, method === 'PATCH' ? 'UPDATE' : 'DELETE', changed[0] || null);
     return c.json({ data: changed });
   }
@@ -378,16 +560,22 @@ app.post('/api/storage/:bucket/*', async (c) => {
   const bucket = c.req.param('bucket');
   const name = c.req.param('*');
   if (!['properties','property-images','blog-images'].includes(bucket)) return c.json({ error: { message: 'Unknown file collection.' } }, 404);
+  if (!canManageBucket(user,bucket)) return c.json({ error:{message:'Your role cannot upload to this file collection.'} },403);
   const safe = normalize(name).replace(/^([./\\]|\.\.(?:[/\\]|$))+/, '');
   if (!safe || safe.startsWith('..')) return c.json({ error: { message: 'Invalid file path.' } }, 400);
   const form = await c.req.parseBody({ all: true });
   const file = form.file;
   if (!(file instanceof File)) return c.json({ error: { message: 'File field is required.' } }, 400);
-  if (file.size > 20 * 1024 * 1024) return c.json({ error: { message: 'Files must be smaller than 20 MB.' } }, 413);
+  if (!['image/webp', 'video/webm'].includes(file.type)) return c.json({ error: { message: 'Uploads must be optimized WebP images or WebM videos.' } }, 415);
+  if (file.size > 1_450_000) return c.json({ error: { message: 'Optimized files must be 1.45 MB or smaller.' } }, 413);
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const isWebp = file.type === 'image/webp' && bytes.length >= 12 && bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP';
+  const isWebm = file.type === 'video/webm' && bytes.length >= 4 && bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+  if (!isWebp && !isWebm) return c.json({ error: { message: 'The uploaded file does not match its optimized media type.' } }, 415);
   const target = safeFileTarget(join(uploadsDir, bucket), safe);
   if (!target) return c.json({ error: { message: 'Invalid file path.' } }, 400);
   mkdirSync(dirname(target), { recursive: true });
-  writeFileSync(target, Buffer.from(await file.arrayBuffer()));
+  writeFileSync(target, bytes);
   return c.json({ data: { path: safe } });
 });
 app.delete('/api/storage/:bucket', async (c) => {
@@ -395,7 +583,9 @@ app.delete('/api/storage/:bucket', async (c) => {
   if (!user) return c.json({ error: { message: 'Authentication required.' } }, 401);
   const bucket = c.req.param('bucket');
   if (!['properties','property-images','blog-images'].includes(bucket)) return c.json({ error: { message: 'Unknown file collection.' } }, 404);
+  if (!canManageBucket(user,bucket)) return c.json({ error:{message:'Your role cannot delete from this file collection.'} },403);
   const body = await c.req.json().catch(() => ({}));
+  if(!Array.isArray(body.paths)||body.paths.length>50||body.paths.some((name)=>typeof name!=='string'||!name||name.includes('..')||name.includes('\\')))return c.json({error:{message:'File removal request is invalid.'}},400);
   const removed = [];
   for (const name of Array.isArray(body.paths) ? body.paths : []) {
     const safe = normalize(String(name)).replace(/^([./\\]|\.\.(?:[/\\]|$))+/, '');
@@ -408,6 +598,8 @@ app.get('/api/storage/:bucket', async (c) => {
   const user = await currentUser(c);
   if (!user) return c.json({ error: { message: 'Authentication required.' } }, 401);
   const bucket = c.req.param('bucket');
+  if (!['properties','property-images','blog-images'].includes(bucket)) return c.json({ error:{message:'Unknown file collection.'} },404);
+  if (!canManageBucket(user,bucket)) return c.json({ error:{message:'Your role cannot list this file collection.'} },403);
   const folder = join(uploadsDir, bucket);
   const items = [];
   if (existsSync(folder)) {
@@ -531,19 +723,25 @@ app.post('/api/functions/:name', async (c) => {
   const name = c.req.param('name');
   if (name === 'get-mapbox-token') return c.json({ token: process.env.MAPBOX_TOKEN || null });
   if (name === 'chat') {
+    const ip=c.env?.incoming?.socket?.remoteAddress||c.req.header('cf-connecting-ip')||'local';
+    if(!allowAttempt(`chat:${ip}`,12,60_000))return c.json({error:'Chat request limit reached. Please wait and try again.'},429);
     if (!process.env.OPENAI_API_KEY) return c.json({ error: 'Set OPENAI_API_KEY to enable the chat assistant.' }, 503);
     const body = await c.req.json().catch(() => ({}));
-    const messages = Array.isArray(body.messages) ? body.messages : [
-      { role: 'user', content: body.type === 'generate_description'
-        ? `Write an accurate property description using only these supplied facts: ${body.propertyDetails || JSON.stringify(body)}`
-        : String(body.message || body.prompt || JSON.stringify(body)) },
-    ];
+    let messages;
+    if(Array.isArray(body.messages)){
+      if(body.messages.length>20||body.messages.some((message)=>!message||!['user','assistant'].includes(message.role)||typeof message.content!=='string'||message.content.length>2_000))return c.json({error:'Chat message is invalid or too long.'},400);
+      messages=body.messages.map(({role,content})=>({role,content}));
+    }else{
+      const prompt=body.type==='generate_description'?`Write an accurate property description using only these supplied facts: ${String(body.propertyDetails||'').slice(0,6_000)}`:String(body.message||body.prompt||'').slice(0,2_000);
+      if(!prompt.trim())return c.json({error:'A message is required.'},400);
+      messages=[{role:'user',content:prompt}];
+    }
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST', headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
+      method: 'POST', signal:AbortSignal.timeout(12_000), headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: process.env.OPENAI_MODEL || 'gpt-4o-mini', messages, temperature: 0.4, max_tokens: 700 }),
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) return c.json({ error: result?.error?.message || 'The assistant could not respond.' }, 502);
+    if (!response.ok) return c.json({ error: 'The assistant could not respond right now.' }, 502);
     const reply = result.choices?.[0]?.message?.content || '';
     return c.json(body.type === 'generate_description' ? { description: reply, reply } : { reply, session_id: body.session_id });
   }

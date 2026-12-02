@@ -16,14 +16,14 @@ const CustomerChat: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [phase, setPhase] = useState<ChatPhase>('form');
   const [userInfo, setUserInfo] = useState<UserInfo | null>(null);
-  const [conversationId] = useState(() => `conv_${Date.now()}_${Math.random().toString(36).slice(2,9)}`);
+  const [conversationId] = useState(() => `conv_${crypto.randomUUID()}`);
   const sessionIdRef = useRef<string>('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    let sid = safeSessionGet<string>('chat_session_id');
-    if (!sid) { sid = `s_${Date.now()}_${Math.random().toString(36).slice(2,9)}`; }
-    sessionIdRef.current = sid as string;
+    const stored = safeSessionGet<string>('chat_session_id');
+    const sid = stored && /^[a-f0-9-]{36}$/i.test(stored) ? stored : crypto.randomUUID();
+    sessionIdRef.current = sid;
   }, []);
 
   useEffect(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), [messages]);
@@ -40,7 +40,7 @@ const CustomerChat: React.FC = () => {
 
   const saveMessage = async (role: string, content: string) => {
     await restInsertMessage({ conversation_id: conversationId, session_id: sessionIdRef.current, role, content });
-    await restPatchConversation(conversationId, { last_message: content.substring(0, 100) });
+    await restPatchConversation(conversationId, { last_message: content.substring(0, 100) }, sessionIdRef.current);
   };
 
   const sendMessage = async () => {

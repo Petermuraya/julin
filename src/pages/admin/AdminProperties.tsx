@@ -191,7 +191,7 @@ const AdminProperties = () => {
         toast({ title: "File too large", description: `${f.name} exceeds 5MB limit`, variant: "destructive" });
         return false;
       }
-      if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(f.type)) {
+      if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) {
         toast({ title: "Invalid file type", description: `${f.name} is not a supported image format`, variant: "destructive" });
         return false;
       }
@@ -216,7 +216,7 @@ const AdminProperties = () => {
         toast({ title: "File too large", description: `${f.name} exceeds 50MB limit`, variant: "destructive" });
         return false;
       }
-      if (!["video/mp4", "video/avi", "video/mov", "video/wmv", "video/webm"].includes(f.type)) {
+      if (!f.type.startsWith("video/")) {
         toast({ title: "Invalid file type", description: `${f.name} is not a supported video format`, variant: "destructive" });
         return false;
       }
@@ -366,7 +366,7 @@ const AdminProperties = () => {
 
     for (let i = 0; i < videoFiles.length; i++) {
       const file = videoFiles[i];
-      setUploadProgress(`Uploading video ${i + 1}/${videoFiles.length}...`);
+      setUploadProgress(`Compressing and uploading video ${i + 1}/${videoFiles.length}...`);
 
       const fileExt = file.name.split(".").pop();
       const fileName = `${propertyId}/videos/${Date.now()}-${i}.${fileExt}`;
@@ -392,7 +392,7 @@ const AdminProperties = () => {
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      setUploadProgress(`Uploading image ${i + 1}/${files.length}...`);
+      setUploadProgress(`Optimizing and uploading image ${i + 1}/${files.length}...`);
 
       const fileExt = file.name.split(".").pop();
       const fileName = `${propertyId}/images/${Date.now()}-${i}.${fileExt}`;

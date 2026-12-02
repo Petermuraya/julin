@@ -84,8 +84,8 @@ const AdminProfile = () => {
   };
 
   const handleChangePassword = async () => {
-    if (!passwords.new || !passwords.confirm) {
-      toast({ title: "Error", description: "Please fill in all password fields", variant: "destructive" });
+    if (!passwords.current || !passwords.new || !passwords.confirm) {
+      toast({ title: "Error", description: "Please enter your current password and complete the new password fields", variant: "destructive" });
       return;
     }
     
@@ -94,8 +94,8 @@ const AdminProfile = () => {
       return;
     }
     
-    if (passwords.new.length < 6) {
-      toast({ title: "Error", description: "Password must be at least 6 characters", variant: "destructive" });
+    if (passwords.new.length < 12) {
+      toast({ title: "Error", description: "Password must be at least 12 characters", variant: "destructive" });
       return;
     }
     
@@ -104,6 +104,7 @@ const AdminProfile = () => {
     try {
       const { error } = await backend.auth.updateUser({
         password: passwords.new,
+        currentPassword: passwords.current,
       });
       
       if (error) throw error;
@@ -145,6 +146,10 @@ const AdminProfile = () => {
             <CardDescription>Update your personal details</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="current_password">Current Password</Label>
+              <Input id="current_password" type="password" autoComplete="current-password" value={passwords.current} onChange={(e) => setPasswords((p) => ({ ...p, current: e.target.value }))} placeholder="Enter current password" />
+            </div>
             <div className="space-y-2">
               <Label htmlFor="email" className="flex items-center gap-2">
                 <Mail size={14} />
