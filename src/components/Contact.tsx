@@ -6,7 +6,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
-import { backend } from "@/lib/backend";
 import useInView from "@/hooks/use-in-view";
 
 interface ContactInfo {
@@ -56,13 +55,6 @@ const Contact = () => {
         { value: "admin@numeroventuresltd.co.ke", href: "mailto:admin@numeroventuresltd.co.ke" },
       ],
       description: "Choose the address that best fits your enquiry.",
-    },
-    {
-      icon: Mail,
-      label: "Contact Numero Ventures",
-      value: "Send an enquiry using the form",
-      href: "#contact-form",
-      description: "Share your question or property interest.",
     },
   ];
 
@@ -264,21 +256,27 @@ const ContactForm = () => {
     setIsSubmitting(true);
 
     try {
-      const { error } = await backend.from("contact_submissions").insert({
-        name: formData.name.trim(),
-        phone: formData.phone.trim(),
-        email: formData.email.trim(),
-        message: formData.message.trim(),
-        subject: formData.subject || "General Inquiry",
-        inquiry_type: formData.inquiryType || "general",
-        status: "new",
+      const response = await fetch("/api/contact-submission", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: formData.name.trim(),
+          phone: formData.phone.trim(),
+          email: formData.email.trim(),
+          message: formData.message.trim(),
+          subject: formData.subject || "General Inquiry",
+          inquiryType: formData.inquiryType || "general",
+        }),
       });
-      if (error) throw error;
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.error?.message || "Failed to submit your message. Please try again.");
 
-      // Show success message
       toast({
-        title: "Success!",
-        description: "Your enquiry has been saved for follow-up.",
+        title: "Message received",
+        description: result.message || (result.emailSent
+          ? "Your enquiry has been saved and emailed to our team."
+          : "Your enquiry was saved, but the team notification could not be sent."),
         variant: "default",
       });
 

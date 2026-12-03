@@ -56,7 +56,7 @@ export const PropertySearchBar = ({
           { label: "Commercial", icon: Building2, active: type === "commercial", onClick: () => { setPurpose(""); setType("commercial"); } },
           { label: "Land", icon: MapPin, active: type === "land", onClick: () => { setPurpose(""); setType("land"); } },
         ].map(({ label, icon: Icon, active, onClick }) => (
-          <Button key={label} type="button" onClick={onClick} variant="outline" className={`h-10 shrink-0 rounded-full border-0 px-5 shadow-sm transition-all ${active ? "bg-[#c8102e] text-white hover:bg-[#a90e27] hover:text-white" : "bg-white text-[#13244a] hover:bg-[#edf1fa]"}`}>
+          <Button key={label} type="button" onClick={onClick} variant="outline" className={`h-10 shrink-0 rounded-full border-0 px-5 shadow-sm transition-colors focus-visible:ring-2 focus-visible:ring-[#1676d2] focus-visible:ring-offset-2 ${active ? "bg-[#c8102e] text-white hover:bg-[#a90e27] hover:text-white" : "bg-white text-[#13244a] hover:bg-[#edf1fa] hover:text-[#13244a]"}`}>
             <Icon className="mr-2 h-4 w-4" />{label}
           </Button>
         ))}

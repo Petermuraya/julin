@@ -1,12 +1,26 @@
+import 'dotenv/config';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
+import { connect as tlsConnect } from 'node:tls';
+import { createInterface } from 'node:readline';
 import { mkdirSync, readFileSync, writeFileSync, existsSync, chmodSync, rmSync, readdirSync, statSync } from 'node:fs';
 import { dirname, extname, join, normalize, relative, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  BREVO_SMTP_DEFAULTS,
+  EMAIL_SETTINGS_ID,
+  EMAIL_SETTINGS_TABLE,
+  NEWSLETTER_TABLE,
+  buildSmtpMessage,
+  decryptSmtpPassword,
+  encryptSmtpPassword,
+  isValidEmail,
+  normalizeEmailSettings,
+} from './email-common.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.NUMERO_DATA_DIR || join(root, 'data');
@@ -330,6 +344,184 @@ app.patch('/api/auth/password', async (c) => {
   deleteCookie(c, 'nv_session', { path: '/' });
   return c.json({ ok: true });
 });
+function emailEncryptionReady() {
+  return typeof process.env.EMAIL_SETTINGS_ENCRYPTION_KEY === 'string' && process.env.EMAIL_SETTINGS_ENCRYPTION_KEY.length >= 32;
+}
+
+function readEmailSettings() {
+  const row = db.prepare('SELECT payload FROM records WHERE table_name=? AND id=?').get(EMAIL_SETTINGS_TABLE, EMAIL_SETTINGS_ID);
+  if (!row) return null;
+  try { return JSON.parse(row.payload); } catch { return null; }
+}
+
+function publicEmailSettings(settings) {
+  if (!settings) return null;
+  return {
+    host:settings.host || BREVO_SMTP_DEFAULTS.host,
+    port:settings.port || BREVO_SMTP_DEFAULTS.port,
+    username:settings.username || '',
+    sender_email:settings.sender_email || '',
+    sender_name:settings.sender_name || 'Numero Ventures LTD',
+    notification_email:settings.notification_email || '',
+    password_configured:Boolean(settings.password_ciphertext),
+  };
+}
+
+function saveSystemSetting(record) {
+  db.prepare(`INSERT INTO records(table_name,id,payload,owner_id,created_at,updated_at)
+    VALUES(?,?,?,?,?,?) ON CONFLICT(table_name,id) DO UPDATE SET
+    payload=excluded.payload,owner_id=excluded.owner_id,updated_at=excluded.updated_at`)
+    .run(EMAIL_SETTINGS_TABLE, record.id, JSON.stringify(record), record.owner_id || null, record.created_at, record.updated_at);
+}
+
+async function sendSmtpEmail(settings, { recipient, subject, text, replyTo }) {
+  if (!settings?.password_ciphertext || !emailEncryptionReady()) throw new Error('Email delivery is not configured.');
+  const password = await decryptSmtpPassword(settings, process.env.EMAIL_SETTINGS_ENCRYPTION_KEY);
+  if (!password) throw new Error('Email delivery is not configured.');
+
+  const socket = tlsConnect({ host:BREVO_SMTP_DEFAULTS.host, port:BREVO_SMTP_DEFAULTS.port, servername:BREVO_SMTP_DEFAULTS.host });
+  const timeout = setTimeout(() => socket.destroy(new Error('SMTP connection timed out.')), 15_000);
+  timeout.unref?.();
+  const lines = createInterface({ input:socket, crlfDelay:Infinity });
+  const iterator = lines[Symbol.asyncIterator]();
+  const readResponse = async (expectedCode) => {
+    const response = [];
+    let line;
+    do {
+      const next = await iterator.next();
+      if (next.done) throw new Error('SMTP connection closed unexpectedly.');
+      line = next.value;
+      response.push(line);
+      if (line.length > 2_048 || response.length > 50) throw new Error('SMTP response exceeded its limit.');
+    } while (/^\d{3}-/.test(line));
+    const code = Number(response.at(-1)?.slice(0, 3));
+    if (code !== expectedCode) throw new Error(`SMTP server returned ${code || 'an invalid response'}.`);
+  };
+  const write = (value) => new Promise((resolveWrite, rejectWrite) => {
+    socket.write(`${value}\r\n`, (error) => error ? rejectWrite(error) : resolveWrite());
+  });
+  const command = async (value, expectedCode) => { await write(value); await readResponse(expectedCode); };
+
+  try {
+    await new Promise((resolveConnect, rejectConnect) => {
+      socket.once('secureConnect', resolveConnect);
+      socket.once('error', rejectConnect);
+    });
+    await readResponse(220);
+    await command('EHLO numero-ventures.co.ke', 250);
+    await command('AUTH LOGIN', 334);
+    await command(Buffer.from(settings.username, 'utf8').toString('base64'), 334);
+    await command(Buffer.from(password, 'utf8').toString('base64'), 235);
+    await command(`MAIL FROM:<${settings.sender_email}>`, 250);
+    await command(`RCPT TO:<${recipient}>`, 250);
+    await command('DATA', 354);
+    await write(buildSmtpMessage({ settings, recipient, subject, text, replyTo }).replace(/\r\n$/, ''));
+    await readResponse(250);
+    try { await command('QUIT', 221); } catch {}
+  } finally {
+    clearTimeout(timeout);
+    lines.close();
+    socket.destroy();
+  }
+}
+
+app.get('/api/admin/email-settings', async (c) => {
+  const actor = await currentUser(c);
+  if (!requireAdmin(actor)) return c.json({ error:{ message:'Administrator access required.' } }, actor ? 403 : 401);
+  const subscribers = db.prepare('SELECT payload FROM records WHERE table_name=? ORDER BY created_at DESC LIMIT 500').all(NEWSLETTER_TABLE)
+    .map((row) => { try { return JSON.parse(row.payload); } catch { return {}; } })
+    .filter((row) => isValidEmail(row.email))
+    .map(({ email, created_at }) => ({ email, created_at }));
+  return c.json({ data:publicEmailSettings(readEmailSettings()), encryption_ready:emailEncryptionReady(), subscribers }, 200, { 'Cache-Control':'no-store, max-age=0' });
+});
+
+app.put('/api/admin/email-settings', async (c) => {
+  const actor = await currentUser(c);
+  if (!requireAdmin(actor)) return c.json({ error:{ message:'Administrator access required.' } }, actor ? 403 : 401);
+  if (!emailEncryptionReady()) return c.json({ error:{ message:'Add the EMAIL_SETTINGS_ENCRYPTION_KEY Worker secret before saving SMTP credentials.' } }, 503);
+  const body = await c.req.json().catch(() => ({}));
+  const existing = readEmailSettings();
+  let normalized;
+  try { normalized = normalizeEmailSettings(body, existing); }
+  catch (error) { return c.json({ error:{ message:error instanceof Error ? error.message : 'SMTP settings are invalid.' } }, 400); }
+  if (normalized.smtp_password) {
+    Object.assign(normalized, await encryptSmtpPassword(normalized.smtp_password, process.env.EMAIL_SETTINGS_ENCRYPTION_KEY));
+  } else if (!normalized.password_ciphertext) {
+    return c.json({ error:{ message:'Enter the Brevo SMTP key from Brevo SMTP settings.' } }, 400);
+  }
+  delete normalized.smtp_password;
+  const now = new Date().toISOString();
+  const record = { ...normalized, id:EMAIL_SETTINGS_ID, owner_id:actor.id, created_at:existing?.created_at || now, updated_at:now };
+  saveSystemSetting(record);
+  await auditEvent(actor.id,'email_settings.update','settings:brevo_smtp','success',c.req.header('cf-ray'));
+  return c.json({ data:publicEmailSettings(record), message:'Brevo SMTP settings saved.' }, 200, { 'Cache-Control':'no-store, max-age=0' });
+});
+
+app.post('/api/admin/email-settings/test', async (c) => {
+  const actor = await currentUser(c);
+  if (!requireAdmin(actor)) return c.json({ error:{ message:'Administrator access required.' } }, actor ? 403 : 401);
+  const settings = readEmailSettings();
+  if (!settings?.password_ciphertext || !emailEncryptionReady()) return c.json({ error:{ message:'Save complete SMTP settings before sending a test.' } }, 400);
+  try {
+    await sendSmtpEmail(settings, { recipient:settings.notification_email, subject:'Numero Ventures SMTP test', text:'This is a test message from Numero Ventures staff settings. Brevo SMTP delivery is working.' });
+  } catch (error) {
+    console.warn('[email] SMTP test failed:', error instanceof Error ? error.message : 'unknown error');
+    return c.json({ error:{ message:'The SMTP test could not be sent. Check the Brevo SMTP username, key, and verified sender.' } }, 502);
+  }
+  await auditEvent(actor.id,'email_settings.test','settings:brevo_smtp','success',c.req.header('cf-ray'));
+  return c.json({ ok:true, message:`Test email sent to ${settings.notification_email}.` });
+});
+
+app.post('/api/newsletter/subscribe', async (c) => {
+  const ip = c.req.header('cf-connecting-ip') || c.env?.incoming?.socket?.remoteAddress || 'local';
+  if (!allowAttempt(`public-email:${ip}`,20,60_000)) return c.json({ error:{ message:'Please wait a moment before trying again.' } },429);
+  const body = await c.req.json().catch(() => ({}));
+  const email = String(body.email || '').trim().toLowerCase();
+  if (!isValidEmail(email)) return c.json({ error:{ message:'Enter a valid email address.' } },400);
+  const settings = readEmailSettings();
+  const now = new Date().toISOString();
+  const id = createHash('sha256').update(`newsletter:${email}`).digest('hex');
+  const insert = db.prepare('INSERT OR IGNORE INTO records(table_name,id,payload,owner_id,created_at,updated_at) VALUES(?,?,?,?,?,?)')
+    .run(NEWSLETTER_TABLE,id,JSON.stringify({id,email,status:'subscribed',consent_at:now,source:'website newsletter',created_at:now,updated_at:now}),null,now,now);
+  if (insert.changes === 0) return c.json({ ok:true, alreadySubscribed:true, message:'This email is already subscribed.' });
+  let emailSent = false;
+  if (settings?.password_ciphertext && emailEncryptionReady()) {
+    try {
+      await sendSmtpEmail(settings,{recipient:settings.notification_email,subject:'New Numero Ventures newsletter subscriber',text:`A visitor subscribed to property updates.\n\nEmail: ${email}\nSubscribed: ${now}`,replyTo:email});
+      emailSent = true;
+    } catch (error) { console.warn('[email] Newsletter notification failed:', error instanceof Error ? error.message : 'unknown error'); }
+  }
+  return c.json({ok:true,emailSent,message:emailSent?'You’re subscribed. Thank you for joining us.':'Your subscription was saved, but the team notification could not be sent.'},emailSent?201:202);
+});
+
+app.post('/api/contact-submission', async (c) => {
+  const ip = c.req.header('cf-connecting-ip') || c.env?.incoming?.socket?.remoteAddress || 'local';
+  if (!allowAttempt(`public-email:${ip}`,20,60_000)) return c.json({ error:{ message:'Please wait a moment before trying again.' } },429);
+  const body = await c.req.json().catch(() => ({}));
+  const name = String(body.name || '').trim().slice(0,120);
+  const phone = String(body.phone || '').trim().slice(0,40);
+  const email = String(body.email || '').trim().toLowerCase();
+  const message = String(body.message || '').trim().slice(0,8_000);
+  if (name.length<2 || !phone || !isValidEmail(email) || message.length<10) return c.json({error:{message:'Enter your name, phone, a valid email address, and a message of at least 10 characters.'}},400);
+  const now = new Date().toISOString();
+  const id = randomUUID();
+  db.prepare('INSERT INTO records(table_name,id,payload,owner_id,created_at,updated_at) VALUES(?,?,?,?,?,?)')
+    .run('contact_submissions',id,JSON.stringify({id,name,phone,email,message,created_at:now,updated_at:now}),null,now,now);
+  const lead = {id:randomUUID(),buyer_name:name,buyer_phone:phone,buyer_email:email,property_id:null,message,stage:'New',source:'Website contact form',lead_status:'warm',created_at:now,updated_at:now};
+  db.prepare('INSERT INTO records(table_name,id,payload,owner_id,created_at,updated_at) VALUES(?,?,?,?,?,?)')
+    .run('buyer_inquiries',lead.id,JSON.stringify(lead),null,now,now);
+  await auditEvent(null,'contact_submissions.create',`contact_submissions:${id}`,'success',c.req.header('cf-ray'));
+  const settings = readEmailSettings();
+  let emailSent = false;
+  if (settings?.password_ciphertext && emailEncryptionReady()) {
+    try {
+      await sendSmtpEmail(settings,{recipient:settings.notification_email,subject:`Website enquiry from ${name}`,text:`A visitor sent a message through the Numero Ventures contact form.\n\nName: ${name}\nPhone: ${phone}\nEmail: ${email}\n\nMessage:\n${message}`,replyTo:email});
+      emailSent = true;
+    } catch (error) { console.warn('[email] Contact notification failed:', error instanceof Error ? error.message : 'unknown error'); }
+  }
+  return c.json({ok:true,emailSent,message:emailSent?'Your message was sent to our team.':'Your message was saved, but the team email notification could not be sent.'},201);
+});
+
 app.get('/api/config', (c) => c.json({ mapboxToken: process.env.MAPBOX_TOKEN || null }));
 
 app.get('/api/events', async (c) => {

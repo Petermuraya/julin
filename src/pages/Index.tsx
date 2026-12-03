@@ -16,11 +16,9 @@ const Index = () => {
         <main>
           <Hero />
 
-          <section className="container mx-auto px-4">
-            <Reveal>
-              <Properties />
-            </Reveal>
-          </section>
+          <Reveal>
+            <Properties />
+          </Reveal>
         </main>
         <Footer />
       </div>

@@ -1,5 +1,3 @@
-import { useState } from "react";
-import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   Building2,
@@ -13,10 +11,10 @@ import {
   Instagram,
   Mail,
   MapPin,
-  Music2,
   Phone,
   Wrench,
 } from "lucide-react";
+import NewsletterSignup from "@/components/NewsletterSignup";
 
 const quickLinks = [
   { name: "Home", href: "/", Icon: House },
@@ -57,11 +55,11 @@ function Skyline() {
 function FooterWave() {
   return (
     <svg aria-hidden="true" viewBox="0 0 1947 130" preserveAspectRatio="none" className="relative z-10 -mb-px block h-[74px] w-full sm:h-[96px] lg:h-[130px]">
-      <path d="M0 92C500 80 800 56 1000 56C1250 56 1500 76 1660 92L1947 96V130H0Z" fill="#005aba" />
+      <path d="M0 92C500 80 800 56 1000 56C1250 56 1500 76 1660 92L1947 96V130H0Z" fill="#0875D1" />
       <path d="M0 64C300 88 600 76 735 58C560 88 250 98 0 84Z" fill="#b5121b" />
       <path d="M1190 54C1420 52 1580 66 1690 90C1550 68 1400 60 1190 54Z" fill="#b5121b" />
       <path d="M1668 94 1790 4l60 42 45-24 52 44v30l-22-12-33-32-40 24-62-44-90 62Z" fill="#b5121b" />
-      <path d="m1690 96 100-66 115 66Z" fill="#005aba" />
+      <path d="m1690 96 100-66 115 66Z" fill="#0875D1" />
       <path d="m1670 94 118-82" stroke="#fff" strokeWidth="3" fill="none" opacity=".9" />
       <g fill="#fff"><rect x="1768" y="54" width="17" height="17" /><rect x="1788" y="54" width="17" height="17" /><rect x="1768" y="74" width="17" height="17" /><rect x="1788" y="74" width="17" height="17" /></g>
     </svg>
@@ -84,18 +82,21 @@ function FooterLinkList({ links }: { links: typeof quickLinks }) {
   );
 }
 
+function TikTokMark() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 fill-current">
+      <path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.74 4.18 1.11 1.12 2.7 1.61 4.25 1.74v4.03c-1.45-.05-2.9-.35-4.22-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.36 3.93-1.32 1.91-3.6 3.16-5.94 3.2-1.43.08-2.86-.31-4.08-1.06-2.02-1.21-3.44-3.43-3.65-5.79-.03-.5-.04-1-.01-1.49.18-1.91 1.12-3.74 2.59-4.97 1.66-1.42 4-2.1 6.15-1.73.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.01.37-.63.41-1.11 1.06-1.27 1.81-.13.32-.09.67-.08 1.01.24 1.63 1.8 3 3.47 2.85 1.12-.01 2.19-.68 2.77-1.62.19-.33.4-.68.41-1.07.1-1.8.06-3.6.07-5.4.01-4.05-.01-8.09.02-12.12z" />
+    </svg>
+  );
+}
+
 export default function Footer() {
   const currentYear = new Date().getFullYear();
   const columnClass = "relative border-t border-[#e3e6f0] pt-6 md:border-t-0 md:pt-0 lg:border-l lg:px-7 lg:pt-0";
-  const [newsletterEmail, setNewsletterEmail] = useState("");
-  const handleNewsletterSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const subject = encodeURIComponent("Numero Ventures property updates");
-    const body = encodeURIComponent(`Please add ${newsletterEmail} to property updates.`);
-    window.location.href = `mailto:info@numeroventuresltd.co.ke?subject=${subject}&body=${body}`;
-  };
 
   return (
+    <>
+    <NewsletterSignup />
     <footer className="relative overflow-hidden bg-[linear-gradient(#fff,#f7f8fd)] text-[#0a1a4f]">
       <Skyline />
       <div className="relative z-10 mx-auto grid max-w-[1280px] grid-cols-1 gap-8 px-6 pb-8 pt-10 sm:px-8 md:grid-cols-2 md:gap-x-8 md:gap-y-9 lg:grid-cols-[1.9fr_1fr_1fr_1.45fr] lg:gap-0 lg:px-8 lg:pt-12">
@@ -110,23 +111,8 @@ export default function Footer() {
           </div>
           <p className="mt-5 max-w-[380px] text-[15px] leading-6 text-slate-700 sm:text-[16px]">Property listings, enquiries, and viewing requests for buyers across Kenya.</p>
           <div className="mb-5 mt-3 h-0.5 w-[70px] bg-[#b5121b]" />
-
-          <form onSubmit={handleNewsletterSubmit} className="max-w-[410px] rounded-xl bg-[#fbe8ea] p-4 sm:p-5">
-            <div className="flex items-center gap-3">
-              <Mail size={27} className="shrink-0 fill-[#b5121b] text-white" />
-              <div className="min-w-0 flex-1">
-                <h3 className="font-display text-lg font-bold">Stay Updated</h3>
-                <p className="mt-0.5 text-xs leading-5 text-[#243657]">Get the latest properties and market insights.</p>
-              </div>
-            </div>
-            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-              <input type="email" name="email" value={newsletterEmail} onChange={(event) => setNewsletterEmail(event.target.value)} placeholder="Enter your email" aria-label="Email address for property updates" autoComplete="email" required className="h-10 min-w-0 flex-1 rounded-lg border border-[#e6c9cc] bg-white px-3 text-sm text-[#0a1a4f] placeholder:text-[#7b86a8] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[#b5121b]" />
-              <button type="submit" className="h-10 shrink-0 rounded-lg bg-[#b5121b] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#8f0d15]">Subscribe</button>
-            </div>
-          </form>
-
           <nav aria-label="Social media" className="mt-5 flex gap-3">
-            <a href="https://www.tiktok.com/numeroventureltd" target="_blank" rel="noopener noreferrer" aria-label="TikTok" className="grid h-11 w-11 place-items-center rounded-full bg-[#e9ebf4] transition-colors hover:bg-[#d9ddee]"><Music2 size={20} fill="currentColor" /></a>
+            <a href="https://www.tiktok.com/numeroventureltd" target="_blank" rel="noopener noreferrer" aria-label="TikTok" className="grid h-11 w-11 place-items-center rounded-full bg-[#e9ebf4] text-[#0a1a4f] transition-colors hover:bg-[#d9ddee]"><TikTokMark /></a>
             <a href="https://www.instagram.com/numeroventureltd" target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="grid h-11 w-11 place-items-center rounded-full bg-[#e9ebf4] transition-colors hover:bg-[#d9ddee]"><Instagram size={20} /></a>
             <a href="https://web.facebook.com/numeroventureltd?_rdc=1&_rdr" target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="grid h-11 w-11 place-items-center rounded-full bg-[#e9ebf4] font-sans text-xl font-bold transition-colors hover:bg-[#d9ddee]">f</a>
           </nav>
@@ -155,18 +141,19 @@ export default function Footer() {
 
       <div className="relative">
         <FooterWave />
-        <div className="-mt-px border-t-[3px] border-[#b5121b] bg-[#005aba] text-white">
+        <div className="-mt-px border-t-[3px] border-[#b5121b] bg-[#0875D1] text-white">
           <div className="mx-auto flex max-w-[1280px] flex-col items-center gap-3 px-6 py-5 text-center sm:px-8 lg:min-h-[78px] lg:flex-row lg:flex-wrap lg:justify-between lg:gap-4 lg:text-left">
             <p className="text-sm sm:text-base">© {currentYear} <strong>Numero Ventures LTD.</strong> All rights reserved.</p>
             <nav aria-label="Legal and contact links" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-sm sm:gap-x-6 sm:text-[15px]">
-              <Link to="/contact?topic=privacy" className="border-r border-white/70 pr-4 hover:underline sm:pr-6">Privacy Policy</Link>
-              <Link to="/contact?topic=terms" className="border-r border-white/70 pr-4 hover:underline sm:pr-6">Terms of Service</Link>
+              <Link to="/privacy-policy" className="border-r border-white/70 pr-4 hover:underline sm:pr-6">Privacy Policy</Link>
+              <Link to="/terms-of-service" className="border-r border-white/70 pr-4 hover:underline sm:pr-6">Terms of Service</Link>
               <Link to="/contact" className="hover:underline">Contact Us</Link>
             </nav>
-            <p className="text-sm italic sm:text-base">Your Dream Property, Our Priority</p>
+            <p className="text-xs sm:text-sm">Powered by <a href="https://savannahelite.co.ke" target="_blank" rel="noopener noreferrer" className="font-semibold underline-offset-2 hover:underline">Savannah Elite Developers</a></p>
           </div>
         </div>
       </div>
     </footer>
+    </>
   );
 }

@@ -7,9 +7,6 @@ import Reveal from "@/components/ui/Reveal";
 import ImageReveal from "@/components/ui/ImageReveal";
 import type { Property as PropertyRecord } from "@/types/property";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatPhoneForWhatsApp, generateWhatsAppLink } from "@/lib/whatsapp";
@@ -24,11 +21,6 @@ const  PropertyDetailPage = () => {
   const [property, setProperty] = useState<Property | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
-  const [buyerName, setBuyerName] = useState("");
-  const [buyerPhone, setBuyerPhone] = useState("");
-  const [message, setMessage] = useState("");
-  const [submitting, setSubmitting] = useState(false);
   const [contactNumbers, setContactNumbers] = useState<{ whatsapp_phone: string; call_phone: string } | null>(null);
 
   useEffect(() => {
@@ -102,43 +94,6 @@ const  PropertyDetailPage = () => {
     fetchProperty();
   }, [id, navigate]);
 
-  const handleContact = async () => {
-    if (!buyerName || !buyerPhone || !property) return;
-
-    setSubmitting(true);
-    try {
-      // Record inquiry
-      const { error: insertError } = await backend.from("buyer_inquiries").insert({
-        property_id: property.id,
-        buyer_name: buyerName,
-        buyer_phone: buyerPhone,
-        message,
-        inquiry_source: "property_detail_page",
-      });
-
-      if (insertError) throw insertError;
-
-      // Redirect to WhatsApp
-      const formattedPhone = formatPhoneForWhatsApp(contactNumbers?.whatsapp_phone);
-      if (!formattedPhone) throw new Error("The WhatsApp contact number has not been configured yet.");
-      const whatsappMessage = `Hi! I'm interested in "${property.title}" listed at KES ${property.price.toLocaleString()}. ${message || "Please provide more details."}`;
-      const whatsappLink = generateWhatsAppLink(formattedPhone, whatsappMessage);
-
-      window.open(whatsappLink, "_blank");
-
-      // Reset and close
-      setBuyerName("");
-      setBuyerPhone("");
-      setMessage("");
-      setOpen(false);
-    } catch (err) {
-      console.error("Error recording inquiry:", err);
-      alert("Failed to send inquiry. Please try again.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-50">
@@ -178,6 +133,9 @@ const  PropertyDetailPage = () => {
   const generatedTitle = `${property.title}${listingTerm ? ` ${listingTerm}` : ""} in ${property.location} | Numero Ventures Ltd.`;
   const seoDescription = (property.seo_description || `${property.title}${listingTerm ? ` ${listingTerm}` : ""} in ${property.location}, Kenya. ${property.price ? `KES ${property.price.toLocaleString()}. ` : ""}Review listing details and contact Numero Ventures Ltd. to enquire.`).slice(0, 160);
   const canonicalPath = `/property/${propertySlug(property)}`;
+  const whatsappPhone = formatPhoneForWhatsApp(contactNumbers?.whatsapp_phone);
+  const whatsappInquiryMessage = `Hello Numero Ventures Ltd., I'm interested in this property:\n\n${property.title}\nLocation: ${property.location}\nPrice: KES ${property.price.toLocaleString()}\nListing: ${canonicalUrl(canonicalPath)}\n\nPlease share more information.`;
+  const whatsappInquiryLink = generateWhatsAppLink(whatsappPhone, whatsappInquiryMessage);
   const propertyName = property.property_type === "apartment" ? "Apartment" : property.property_type === "house" ? "House" : property.property_type === "commercial" ? "Place" : "Place";
 
   // Structured Data (JSON-LD)
@@ -319,9 +277,11 @@ const  PropertyDetailPage = () => {
                   <>
                     <h2 className="text-2xl font-bold text-slate-900 mb-4">Interested?</h2>
                     <p className="text-slate-600 mb-6">Contact Numero Ventures Ltd. to discuss this property.</p>
-                    {formatPhoneForWhatsApp(contactNumbers?.whatsapp_phone) ? (
-                      <Button onClick={() => setOpen(true)} size="lg" className="w-full bg-green-600 hover:bg-green-700 text-white mb-3">
-                        Send Inquiry via WhatsApp
+                    {whatsappPhone ? (
+                      <Button asChild size="lg" className="w-full bg-green-600 hover:bg-green-700 text-white mb-3">
+                        <a href={whatsappInquiryLink} target="_blank" rel="noopener noreferrer">
+                          Send Inquiry via WhatsApp
+                        </a>
                       </Button>
                     ) : (
                       <p className="mb-3 rounded-md bg-slate-50 p-3 text-sm text-slate-600">WhatsApp enquiries are being set up. Please use the call option.</p>
@@ -364,68 +324,6 @@ const  PropertyDetailPage = () => {
         <Footer />
       </div>
 
-      {/* Contact Modal */}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Send Inquiry to Numero Ventures Ltd.</DialogTitle>
-          </DialogHeader>
-
-          <div className="space-y-4">
-            {/* Property Preview */}
-            <div className="bg-slate-100 p-3 rounded-md">
-              <p className="text-sm font-semibold text-slate-900">{property.title}</p>
-              <p className="text-sm text-slate-600">
-                KES {property.price.toLocaleString()} • {property.location}
-              </p>
-            </div>
-
-            {/* Form */}
-            <div>
-              <label className="text-sm font-medium text-slate-700">Your Name</label>
-              <Input
-                type="text"
-                placeholder="John Doe"
-                value={buyerName}
-                onChange={(e) => setBuyerName(e.target.value)}
-                disabled={submitting}
-              />
-            </div>
-
-            <div>
-              <label className="text-sm font-medium text-slate-700">
-                Your Phone (WhatsApp)
-              </label>
-              <Input
-                type="tel"
-                placeholder="07XXXXXXXX"
-                value={buyerPhone}
-                onChange={(e) => setBuyerPhone(e.target.value)}
-                disabled={submitting}
-              />
-            </div>
-
-            <div>
-              <label className="text-sm font-medium text-slate-700">Message</label>
-              <Textarea
-                placeholder="Ask about the property..."
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                disabled={submitting}
-                rows={3}
-              />
-            </div>
-
-            <Button
-              onClick={handleContact}
-              disabled={submitting || !buyerName || !buyerPhone}
-              className="w-full bg-green-600 hover:bg-green-700 text-white"
-            >
-              {submitting ? "Sending..." : "Send via WhatsApp"}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
     </>
   );
 };

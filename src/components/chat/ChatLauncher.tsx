@@ -7,23 +7,15 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { MessageCircle, Volume2, VolumeX, X } from "lucide-react";
+import { MessageCircle, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from '@/contexts/AuthContextValue';
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
+import { useLocation } from "react-router-dom";
 const Chat = React.lazy(() => import("./Chat"));
-
-interface ChatMessagePayload {
-  new: {
-    session_id: string;
-    role: string;
-    [key: string]: unknown;
-  };
-}
 
 const CHAT_SESSION_KEY = "chat_session_id";
 const UNREAD_KEY = "chat_unread";
-const SOUND_KEY = "chat_sound_enabled";
 const FIRST_VISIT_KEY = "chat_first_visit_done";
 
 const safeStorage = {
@@ -59,19 +51,15 @@ const safeStorage = {
 };
 
 const ChatLauncher: React.FC = () => {
+  const { pathname } = useLocation();
   const [isOpen, setIsOpen] = React.useState(false);
   const [hasNewMessage, setHasNewMessage] = React.useState(false);
-  const [soundEnabled, setSoundEnabled] = React.useState(
-    () => safeStorage.get(SOUND_KEY) !== "0"
-  );
   const [showTooltip, setShowTooltip] = React.useState(false);
-
-  const audioCtxRef = React.useRef<AudioContext | null>(null);
-  const channelRef = React.useRef<{ channel?: unknown; sb?: unknown } | null>(null);
 
   const { isAdmin } = useAuth();
 
   React.useEffect(() => {
+    if (pathname === "/staff/login") return;
     let sid: string | null = null;
     if (isAdmin) sid = safeStorage.get(CHAT_SESSION_KEY);
 
@@ -91,32 +79,7 @@ const ChatLauncher: React.FC = () => {
     }
 
     setHasNewMessage(safeStorage.get(UNREAD_KEY) === "1");
-  }, [isAdmin]);
-
-  const playBeep = React.useCallback(() => {
-    if (!soundEnabled) return;
-    try {
-      if (!audioCtxRef.current) {
-        audioCtxRef.current = new AudioContext();
-      }
-      const ctx = audioCtxRef.current;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = 680;
-      gain.gain.value = 0.03;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      setTimeout(() => osc.stop(), 120);
-    } catch {}
-  }, [soundEnabled]);
-
-  const toggleSound = () => {
-    setSoundEnabled((prev) => {
-      safeStorage.set(SOUND_KEY, prev ? "0" : "1");
-      return !prev;
-    });
-  };
+  }, [isAdmin, pathname]);
 
   const clearUnread = React.useCallback(() => {
     setHasNewMessage(false);
@@ -135,28 +98,13 @@ const ChatLauncher: React.FC = () => {
     return undefined;
   }, []);
 
+  if (pathname === "/staff/login") return null;
+
   return (
     <>
       <VisuallyHidden>
         <div aria-live="polite">{hasNewMessage ? 'New message received' : ''}</div>
       </VisuallyHidden>
-
-      {/* Sound toggle */}
-      <div className="fixed bottom-24 right-6 z-50">
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={toggleSound}
-          aria-label={soundEnabled ? "Disable chat sound" : "Enable chat sound"}
-          className="h-9 w-9 rounded-full bg-background shadow-md border border-border"
-        >
-          {soundEnabled ? (
-            <Volume2 className="h-4 w-4 text-muted-foreground" />
-          ) : (
-            <VolumeX className="h-4 w-4 text-muted-foreground" />
-          )}
-        </Button>
-      </div>
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogTrigger asChild>

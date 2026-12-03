@@ -11,11 +11,11 @@ import SectionReveal from "@/components/ui/SectionReveal";
 import ImageReveal from "@/components/ui/ImageReveal";
 
 const images = {
-  hero: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=2200&q=85",
-  story: "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1200&q=85",
-  services: "https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=1400&q=85",
-  governance: "https://images.unsplash.com/photo-1681505531034-8d67054e07f6?auto=format&fit=crop&w=1200&q=85",
-  city: "https://images.unsplash.com/photo-1480714378408-67cf0d13bc1b?auto=format&fit=crop&w=2000&q=85",
+  hero: `${import.meta.env.BASE_URL}images/about/hero.webp`,
+  story: `${import.meta.env.BASE_URL}images/about/story.webp`,
+  services: `${import.meta.env.BASE_URL}images/about/services.webp`,
+  governance: `${import.meta.env.BASE_URL}images/about/governance.webp`,
+  city: `${import.meta.env.BASE_URL}images/about/city.webp`,
 };
 
 const values = [
@@ -239,7 +239,7 @@ const AboutRedesign = () => {
     </SectionReveal>
 
     <SectionReveal className="relative isolate overflow-hidden bg-[#10234e] text-white">
-      <img src={images.city} alt="Nairobi skyline at dusk" className="absolute inset-0 -z-20 h-full w-full object-cover" loading="lazy" />
+      <img src={images.city} alt="City skyline at dusk" className="absolute inset-0 -z-20 h-full w-full object-cover" loading="lazy" />
       <div className="absolute inset-0 -z-10 bg-[#10234e]/90" />
       <div className="mx-auto flex max-w-7xl flex-col gap-5 px-5 py-8 sm:px-8 md:flex-row md:items-center md:justify-between md:px-12 md:py-10 lg:px-16">
         <div><h2 className="font-display text-2xl font-bold leading-tight text-white sm:text-3xl">Partner With Numero Ventures Ltd.</h2><p className="mt-2 text-sm text-white/90">Discover the difference of working with a trusted property company in Kenya.</p></div>

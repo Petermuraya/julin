@@ -122,6 +122,50 @@ html {
   scroll-behavior: smooth;
 }
 
+@media (max-height: 850px) {
+  .staff-login-page {
+    height: 100svh;
+    min-height: 0;
+    overflow-y: hidden;
+    padding-inline: clamp(0.75rem, 3vw, 2rem) !important;
+  }
+
+  .staff-login-stage { padding-block: 0.35rem !important; }
+  .staff-login-header { margin-bottom: 0.4rem !important; }
+  .staff-login-logo { width: clamp(2.75rem, 10vh, 4.5rem) !important; height: clamp(2.75rem, 10vh, 4.5rem) !important; }
+  .staff-login-header h1 { margin-top: 0 !important; font-size: clamp(1.35rem, 3.8vh, 2rem) !important; }
+  .staff-login-card { min-height: 25rem; padding: clamp(1.5rem, 4vh, 2.25rem) clamp(1.25rem, 4vw, 2rem) !important; }
+  .staff-login-page .staff-login-input { border-color: #cbd7e6 !important; background-color: #fff !important; color: #172b49 !important; }
+  .staff-login-page .staff-login-input::placeholder { color: #71819a !important; opacity: 1; }
+  .staff-login-identity { margin-bottom: clamp(0.75rem, 2vh, 1.5rem) !important; }
+  .staff-login-identity-icon { width: clamp(2.1rem, 6vh, 3.25rem) !important; height: clamp(2.1rem, 6vh, 3.25rem) !important; margin-bottom: 0.25rem !important; }
+  .staff-login-form { gap: clamp(0.4rem, 1.2vh, 0.875rem) !important; }
+  .staff-login-input { height: clamp(2.75rem, 7.3vh, 3.625rem) !important; }
+  .staff-login-button { height: clamp(2.8rem, 7.5vh, 3.75rem) !important; }
+  .staff-login-secure { margin-top: clamp(0.5rem, 1.6vh, 1.25rem) !important; }
+  .staff-login-footer { min-height: 3.5rem !important; padding-bottom: 1.15rem !important; }
+  .staff-login-wave { height: clamp(4.25rem, 16vh, 9rem) !important; }
+}
+
+@media (max-height: 640px) {
+  .staff-login-header { margin-bottom: 0.2rem !important; }
+  .staff-login-logo { width: 2.45rem !important; height: 2.45rem !important; }
+  .staff-login-header h1 { font-size: 1.25rem !important; }
+  .staff-login-header p { font-size: 0.9rem !important; }
+  .staff-login-card { min-height: 0; padding: 0.65rem 0.9rem !important; }
+  .staff-login-identity { margin-bottom: 0.35rem !important; }
+  .staff-login-identity-icon { width: 1.65rem !important; height: 1.65rem !important; margin-bottom: 0 !important; }
+  .staff-login-identity h2 { font-size: 1.4rem !important; }
+  .staff-login-identity p { margin-top: 0 !important; font-size: 0.8rem !important; }
+  .staff-login-form { gap: 0.3rem !important; }
+  .staff-login-input { height: 2.2rem !important; }
+  .staff-login-button { height: 2.25rem !important; }
+  .staff-login-secure { margin-top: 0.3rem !important; }
+  .staff-login-footer { min-height: 2.8rem !important; padding-bottom: 0.85rem !important; }
+  .staff-login-footer p { font-size: 0.75rem !important; }
+  .staff-login-wave { height: 3.75rem !important; }
+}
+
 @layer base {
   * {
     @apply border-border;

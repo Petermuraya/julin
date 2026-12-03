@@ -34,6 +34,8 @@ import BlogsPage from "./pages/BlogsPage";
 import BlogDetailPage from "./pages/BlogDetailPage";
 import AboutPage from "./pages/About";
 import ContactPage from "./pages/Contact";
+import PrivacyPolicy from "./pages/PrivacyPolicy";
+import TermsOfService from "./pages/TermsOfService";
 import Chat from "./components/chat/Chat";
 import ChatLauncher from "./components/chat/ChatLauncher";
 import AuthRedirectHandler from "./components/AuthRedirectHandler";
@@ -79,6 +81,8 @@ function AnimatedRoutes() {
           <Route path="/frequently-asked-questions" element={<ContentLandingPage kind="faq" />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />
+          <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+          <Route path="/terms-of-service" element={<TermsOfService />} />
           <Route path="/chat" element={<Chat />} />
           <Route path="/admin" element={<LegacyAdminRedirect />} />
           <Route path="/admin/*" element={<LegacyAdminRedirect />} />

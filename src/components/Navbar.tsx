@@ -963,7 +963,7 @@ export default function Navbar() {
         readingTime={estimatedReadingTime} 
       />
       
-      {isMobile && (
+      {isMobile && !isHomepage && (
         <MobileScrollIndicator progress={scrollProgress} />
       )}
 
@@ -974,7 +974,7 @@ export default function Navbar() {
         scrollProgress={scrollProgress}
       />
 
-      {isMobile && (
+      {isMobile && !isHomepage && (
         <BottomNav 
           isActive={isActive} 
           scrollProgress={scrollProgress}
